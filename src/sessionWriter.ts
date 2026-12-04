@@ -7,6 +7,7 @@ import {
 	SourceChatSession,
 	ToolCall,
 } from './types';
+import { resolveMwnnHandoffTitle } from './sessionStore';
 import { formatTimestamp, slugify } from './utils';
 
 const DEFAULT_SUMMARY_MAX_TURNS = 50;
@@ -338,7 +339,9 @@ export function createChatSession(
 	options: SessionWriterOptions = {},
 ): ChatSession {
 	const savedAt = toIsoTimestamp(options.savedAt);
-	const title = options.title ? sanitizeTitle(options.title) : generateTitle(source.turns);
+	const baseTitle = options.title ? sanitizeTitle(options.title) : generateTitle(source.turns);
+	const handoffTitle = resolveMwnnHandoffTitle({ savedAt, title: baseTitle, turns: source.turns });
+	const title = handoffTitle ? sanitizeTitle(handoffTitle) : baseTitle;
 
 	const chatSession: ChatSession = {
 		version: 1,

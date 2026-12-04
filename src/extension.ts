@@ -529,7 +529,12 @@ export function validateStoragePath(workspaceFolder: vscode.WorkspaceFolder, con
 }
 
 function normalizeGitignoreEntry(value: string): string {
-	const normalized = value.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+	const normalized = value
+		.trim()
+		.replace(/\\/g, '/')
+		.replace(/^(\.\/)+/, '')
+		.replace(/^\/+/, '')
+		.replace(/\/+$/, '');
 	if (!normalized || normalized.startsWith('#')) {
 		return '';
 	}
@@ -571,6 +576,188 @@ export async function ensureStoragePathInGitignore(
 	const nextContent = existing.length === 0 ? `${entry}\n` : `${existing.replace(/\s*$/, '')}\n${entry}\n`;
 	await fs.writeFile(gitignorePath, nextContent, 'utf8');
 	return true;
+}
+
+export const COMMIT_STORAGE_INSTRUCTION_START = '<!-- session-control:commit-storage:start -->';
+export const COMMIT_STORAGE_INSTRUCTION_END = '<!-- session-control:commit-storage:end -->';
+
+function normalizeStorageFolderDisplay(value: string): string {
+	return value
+		.trim()
+		.replace(/\\/g, '/')
+		.replace(/^(\.\/)+/, '')
+		.replace(/^\/+/, '')
+		.replace(/\/+$/, '');
+}
+
+export function buildCommitStorageInstructionBlock(storagePath: string): string {
+	const storageFolder = normalizeStorageFolderDisplay(storagePath) || '.chat';
+	const storageFolderWithSlash = `${storageFolder}/`;
+	return [
+		COMMIT_STORAGE_INSTRUCTION_START,
+		'## Session Control: commit saved sessions with your code',
+		'',
+		`Session Control saves chat sessions under \`${storageFolderWithSlash}\` in this workspace. When you commit code changes, stage and include any related changes under \`${storageFolderWithSlash}\` in the same commit as the related code changes, so the saved session history stays with the code it describes.`,
+		'',
+		'Unless the user explicitly instructs otherwise for that commit, do not leave changes under ' +
+			`\`${storageFolderWithSlash}\` unstaged or for a separate commit. This block is managed by Session Control; content outside the markers is not changed by it.`,
+		COMMIT_STORAGE_INSTRUCTION_END,
+	].join('\n');
+}
+
+export function isStorageFolderIgnored(gitignoreContent: string, storagePath: string): boolean {
+	const entry = normalizeGitignoreEntry(storagePath);
+	if (!entry) {
+		return false;
+	}
+
+	return gitignoreContent.split(/\r?\n/).some((line) => normalizeGitignoreEntry(line) === entry);
+}
+
+export function upsertCommitStorageInstructionBlock(
+	content: string,
+	storagePath: string,
+): { changed: boolean; content: string } {
+	const block = buildCommitStorageInstructionBlock(storagePath);
+	const startIndex = content.indexOf(COMMIT_STORAGE_INSTRUCTION_START);
+	const endIndex =
+		startIndex === -1 ? -1 : content.indexOf(COMMIT_STORAGE_INSTRUCTION_END, startIndex);
+	if (startIndex !== -1 && endIndex !== -1) {
+		const endExclusive = endIndex + COMMIT_STORAGE_INSTRUCTION_END.length;
+		if (content.slice(startIndex, endExclusive) === block) {
+			return { changed: false, content };
+		}
+
+		return {
+			changed: true,
+			content: `${content.slice(0, startIndex)}${block}${content.slice(endExclusive)}`,
+		};
+	}
+
+	if (content.length === 0) {
+		return { changed: true, content: `${block}\n` };
+	}
+
+	const separator = content.endsWith('\n\n') ? '' : content.endsWith('\n') ? '\n' : '\n\n';
+	return { changed: true, content: `${content}${separator}${block}\n` };
+}
+
+function isMissingFileError(error: unknown): boolean {
+	if (typeof error === 'object' && error !== null && 'code' in error) {
+		const code = (error as { code?: unknown }).code;
+		if (code === 'ENOENT') {
+			return true;
+		}
+	}
+
+	const message = error instanceof Error ? error.message : String(error);
+	return /no such file|cannot find|enoent/i.test(message);
+}
+
+export interface InstallCommitStorageInstructionDeps {
+	workspaceRoot: string | undefined;
+	storagePath: string;
+	includeInGitignore?: boolean;
+	log: (message: string) => void;
+	readFile?: (filePath: string) => Promise<string>;
+	writeFile?: (filePath: string, content: string) => Promise<void>;
+}
+
+export interface InstallCommitStorageInstructionResult {
+	status: 'completed' | 'ignored' | 'no-workspace' | 'opted-out';
+	updatedFiles: string[];
+}
+
+export async function installCommitStorageInstruction(
+	deps: InstallCommitStorageInstructionDeps,
+): Promise<InstallCommitStorageInstructionResult> {
+	if (!deps.workspaceRoot?.trim()) {
+		return { status: 'no-workspace', updatedFiles: [] };
+	}
+
+	if (deps.includeInGitignore === true) {
+		return { status: 'opted-out', updatedFiles: [] };
+	}
+
+	const readFile = deps.readFile ?? ((filePath: string) => fs.readFile(filePath, 'utf8'));
+	const writeFile =
+		deps.writeFile ?? ((filePath: string, content: string) => fs.writeFile(filePath, content, 'utf8'));
+	const workspaceRoot = deps.workspaceRoot;
+
+	let gitignoreContent = '';
+	try {
+		gitignoreContent = await readFile(path.join(workspaceRoot, '.gitignore'));
+	} catch (error) {
+		if (!isMissingFileError(error)) {
+			deps.log(
+				`[commit-storage] Could not read .gitignore in ${workspaceRoot}: ${getErrorMessage(error)}`,
+			);
+			return { status: 'completed', updatedFiles: [] };
+		}
+	}
+
+	if (isStorageFolderIgnored(gitignoreContent, deps.storagePath)) {
+		return { status: 'ignored', updatedFiles: [] };
+	}
+
+	const targetFiles = [
+		path.join(workspaceRoot, 'AGENTS.md'),
+		path.join(workspaceRoot, '.github', 'copilot-instructions.md'),
+	];
+	const updatedFiles: string[] = [];
+	for (const targetFile of targetFiles) {
+		let existing: string;
+		try {
+			existing = await readFile(targetFile);
+		} catch (error) {
+			if (!isMissingFileError(error)) {
+				deps.log(`[commit-storage] Could not read ${targetFile}: ${getErrorMessage(error)}`);
+			}
+			continue;
+		}
+
+		const upserted = upsertCommitStorageInstructionBlock(existing, deps.storagePath);
+		if (!upserted.changed) {
+			continue;
+		}
+
+		try {
+			await writeFile(targetFile, upserted.content);
+			updatedFiles.push(targetFile);
+			deps.log(`[commit-storage] Installed commit-storage instruction in ${targetFile}.`);
+		} catch (error) {
+			deps.log(`[commit-storage] Could not update ${targetFile}: ${getErrorMessage(error)}`);
+		}
+	}
+
+	return { status: 'completed', updatedFiles };
+}
+
+async function installCommitStorageInstructionsForOpenWorkspaces(
+	output: vscode.OutputChannel,
+): Promise<void> {
+	for (const workspaceFolder of vscode.workspace.workspaceFolders ?? []) {
+		try {
+			const configuration = vscode.workspace.getConfiguration(
+				'session-control',
+				workspaceFolder.uri,
+			);
+			const storageDirectory = getStoragePath(workspaceFolder);
+			const storagePath = path
+				.relative(workspaceFolder.uri.fsPath, storageDirectory)
+				.replace(/\\/g, '/');
+			await installCommitStorageInstruction({
+				workspaceRoot: workspaceFolder.uri.fsPath,
+				storagePath,
+				includeInGitignore: configuration.get<boolean>('includeInGitignore', false),
+				log: (message) => output.appendLine(message),
+			});
+		} catch (error) {
+			output.appendLine(
+				`[commit-storage] Could not install commit-storage instruction for ${workspaceFolder.name}: ${getErrorMessage(error)}`,
+			);
+		}
+	}
 }
 
 function getStoragePath(workspaceFolder: vscode.WorkspaceFolder): string {
@@ -2909,6 +3096,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 			`[configuration] Migrated legacy ${migration.scope} save provider "${migration.provider}" to session-control.autoSave.providers for ${migration.workspaceFolder}.`,
 		);
 	}
+	await installCommitStorageInstructionsForOpenWorkspaces(output);
 
 	// Route session files skipped by listSessions (parse/validation failures) to
 	// the Session Control output channel so they are diagnosable instead of

@@ -108,18 +108,248 @@ function toSessionMeta(fileName: string, session: ChatSession): SessionMeta {
 	};
 }
 
-export function createSessionFileName(session: Pick<ChatSession, 'savedAt' | 'title'>): string {
+/**
+ * File-name source for a session. `turns`/`id` are optional so existing
+ * title-only callers keep working; when a full session is written, its turns
+ * carry the original first prompt that a truncated title no longer contains.
+ */
+type SessionFileNameSource = Pick<ChatSession, 'savedAt' | 'title'> &
+	Partial<Pick<ChatSession, 'turns' | 'id'>>;
+
+const MWNN_KANBAN_HANDOFF_SLUG_PREFIX = 'mwnn-kanban-handoff';
+const MWNN_KANBAN_HANDOFF_FALLBACK_SLUG = 'mwnn-kanban-card-session';
+
+/**
+ * Real dispatched prompts confirmed from saved handoff chats in `.chat/`:
+ * they do not literally start with "mwnn kanban handoff". The implementation
+ * form starts "You are an AI coding agent picking up a Methodology With No
+ * Name (MWNN) Kanban card." (this dispatch follows it), the definition form
+ * starts "You are an AI assistant defining a Methodology With No Name (MWNN)
+ * Kanban card ...", and a coworking form starts "You are running a coworking
+ * session ... for a Methodology With No Name (MWNN) Kanban card ...". The
+ * card's shorthand "mwnn kanban handoff" is also accepted. Detection is
+ * anchored at the start, case-insensitive, and whitespace-tolerant, and only
+ * needs the generic opening that an 80-character title truncation keeps.
+ */
+function isMwnnKanbanHandoffText(value: string): boolean {
+	const normalized = value
+		.replace(/\s+/g, ' ')
+		.trim()
+		.toLowerCase()
+		.replace(/[-_]+/g, ' ')
+		.replace(/^[^a-z]+/, '');
+	if (!normalized) {
+		return false;
+	}
+
+	return (
+		/^mwnn kanban handoff\b/.test(normalized) ||
+		/^methodology with no name \(mwnn\) kanban (?:card|handoff)\b/.test(normalized) ||
+		/^you are an ai\b[^.]{0,160}\bmethodology with no name\b/.test(normalized) ||
+		/^you are\b[^.]{0,200}\bmethodology with no name \(mwnn\) kanban card\b/.test(normalized) ||
+		/^you are\b[^.]{0,160}\bmwnn kanban (?:card|handoff)\b/.test(normalized)
+	);
+}
+
+/**
+ * True when a session title is just the first prompt cut short (e.g.
+ * "You are running a coworking session ... Methodology With No..."). Such a
+ * title can lose the MWNN marker that only the full prompt still carries.
+ * Comparison ignores whitespace, case, and markdown backslash escapes.
+ */
+function isTitleTruncationOfPrompt(title: string, prompt: string): boolean {
+	const normalize = (value: string): string =>
+		value.replace(/\\(?=\S)/g, '').replace(/\\/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+	const head = normalize(title.replace(/(?:\.{3}|…)\s*$/, ''));
+	return head.length >= 20 && normalize(prompt).startsWith(head);
+}
+
+function cleanExtractedText(value: string): string {
+	return value
+		.trim()
+		// Saved prompts can carry markdown escapes ("pull\", "\`docs\`").
+		.replace(/\\+$/, '')
+		.replace(/\\([\\`*_{}[\]()#+\-.!|])/g, '$1')
+		.trim()
+		.replace(/^["'`“]+|["'`”]+$/g, '')
+		.trim();
+}
+
+function extractTitleLine(text: string): string | undefined {
+	const match = /(?:^|\n)\s*title\s*:\s*([^\r\n]+)/i.exec(text);
+	const title = match?.[1] ? cleanExtractedText(match[1]) : '';
+	return title || undefined;
+}
+
+function extractQuotedCardTitle(text: string): string | undefined {
+	const match = /\bcard\s*:\s*card-[a-z0-9-]+\s*\(\s*"([^"]+)"\s*\)/i.exec(text);
+	const title = match?.[1] ? cleanExtractedText(match[1]) : '';
+	return title || undefined;
+}
+
+function extractCardId(text: string): string | undefined {
+	const fileMatch = /\b(card-[a-z0-9]+(?:-[a-z0-9]+)*)\.md\b/i.exec(text);
+	if (fileMatch?.[1]) {
+		return fileMatch[1];
+	}
+
+	const labelledMatch = /\bcard\s*:\s*(card-[a-z0-9]+(?:-[a-z0-9]+)*)\b/i.exec(text);
+	return labelledMatch?.[1] ?? undefined;
+}
+
+function extractLiteralHandoffRemainder(text: string): string | undefined {
+	const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
+	const match =
+		/^\s*mwnn[\s_-]*kanban[\s_-]*handoff\b[\s:—–-]*([^\r\n]+)?/i.exec(firstLine) ??
+		/^\s*methodology with no name \(mwnn\) kanban (?:card|handoff)\b[\s:—–-]*([^\r\n]+)?/i.exec(firstLine);
+	const remainder = match?.[1] ? cleanExtractedText(match[1]) : '';
+	if (remainder) {
+		return remainder;
+	}
+
+	// Titles can carry the prefix across newlines/tabs; retry on the
+	// whitespace-collapsed text for a `: ` / `— ` separated remainder, or for
+	// any remainder in a short title-like string.
+	const collapsed = text.replace(/\s+/g, ' ').trim();
+	const collapsedMatch =
+		/^\s*mwnn[\s_-]*kanban[\s_-]*handoff\b\s*([:—–-])\s*(.+)$/i.exec(collapsed) ??
+		/^\s*methodology with no name \(mwnn\) kanban (?:card|handoff)\b\s*([:—–-])\s*(.+)$/i.exec(collapsed);
+	const separated = collapsedMatch?.[2] ? cleanExtractedText(collapsedMatch[2]) : '';
+	if (separated) {
+		return separated;
+	}
+	if (collapsed.length <= 200) {
+		const shortMatch = /^\s*mwnn[\s_-]*kanban[\s_-]*handoff\b[\s:—–-]*(.+)$/i.exec(collapsed);
+		const shortRemainder = shortMatch?.[1] ? cleanExtractedText(shortMatch[1]) : '';
+		return shortRemainder || undefined;
+	}
+
+	return undefined;
+}
+
+function toIdentifyingSlug(candidate: string): string | undefined {
+	const trimmed = candidate.trim();
+	if (!trimmed) {
+		return undefined;
+	}
+
+	let slug = slugify(trimmed);
+	if (slug === 'session') {
+		// slugify's placeholder for text with no slug-safe characters carries
+		// no identifying information.
+		return undefined;
+	}
+	if (slug.startsWith(MWNN_KANBAN_HANDOFF_SLUG_PREFIX)) {
+		slug = slug.slice(MWNN_KANBAN_HANDOFF_SLUG_PREFIX.length).replace(/^-+/, '');
+	}
+
+	return slug || undefined;
+}
+
+function withPartSuffix(slug: string, title: string): string {
+	const partMatch = /\(\s*part\s+(\d+)\s*\/\s*(\d+)\s*\)/i.exec(title);
+	if (!partMatch?.[1] || !partMatch[2]) {
+		return slug;
+	}
+
+	const suffix = `part-${partMatch[1]}-${partMatch[2]}`;
+	if (slug === suffix || slug.endsWith(`-${suffix}`)) {
+		return slug;
+	}
+
+	const room = Math.max(0, 80 - suffix.length - 1);
+	const base = slug.slice(0, room).replace(/-+$/g, '');
+	return base ? `${base}-${suffix}` : suffix;
+}
+
+interface MwnnHandoffLabel {
+	/** Human-readable card title or card id, when the handoff carries one. */
+	label?: string;
+	slug?: string;
+}
+
+/**
+ * When a session is an MWNN Kanban handoff whose title is only the generic
+ * handoff boilerplate (or a truncation of it), returns the card title or card
+ * id the handoff carries. Returns undefined for ordinary sessions.
+ */
+function findMwnnHandoffLabel(session: SessionFileNameSource): MwnnHandoffLabel | undefined {
+	const title = session.title ?? '';
+	const titleSlug = slugify(title);
+	const firstRequest = session.turns?.find((turn) => turn.type === 'request');
+	const firstPrompt = firstRequest?.type === 'request' ? firstRequest.prompt : undefined;
+	const titleIsHandoff =
+		isMwnnKanbanHandoffText(title) || titleSlug.startsWith(MWNN_KANBAN_HANDOFF_SLUG_PREFIX);
+	const promptIsHandoff = firstPrompt ? isMwnnKanbanHandoffText(firstPrompt) : false;
+	const untitled = !title.trim() || /^untitled\b/i.test(title.trim());
+	const titleTruncatesPrompt = firstPrompt ? isTitleTruncationOfPrompt(title, firstPrompt) : false;
+	if (!titleIsHandoff && !(promptIsHandoff && (untitled || titleTruncatesPrompt))) {
+		return undefined;
+	}
+
+	const texts = [firstPrompt, title].filter((text): text is string => typeof text === 'string' && text.length > 0);
+	for (const text of texts) {
+		const candidates = [
+			extractTitleLine(text),
+			extractQuotedCardTitle(text),
+			extractCardId(text),
+			extractLiteralHandoffRemainder(text),
+		];
+		for (const candidate of candidates) {
+			const slug = candidate ? toIdentifyingSlug(candidate) : undefined;
+			if (candidate && slug) {
+				return { label: candidate, slug };
+			}
+		}
+	}
+
+	return {};
+}
+
+/**
+ * Display title for an MWNN Kanban handoff session: the card title (or card
+ * id) instead of the generic "You are running ..." prompt opening. Keeps a
+ * "(part i/n)" suffix from the original title. Returns undefined when the
+ * session is not a handoff or carries no identifying card text.
+ */
+export function resolveMwnnHandoffTitle(session: SessionFileNameSource): string | undefined {
+	const label = findMwnnHandoffLabel(session)?.label;
+	if (!label) {
+		return undefined;
+	}
+
+	const partMatch = /\(\s*part\s+\d+\s*\/\s*\d+\s*\)/i.exec(session.title ?? '');
+	return partMatch && !label.includes(partMatch[0]) ? `${label} ${partMatch[0]}` : label;
+}
+
+/**
+ * Slug for the file a session is written under. It only chooses a better
+ * file name when the derived name would start with the generic MWNN Kanban
+ * handoff boilerplate, naming the file from the card title or card id the
+ * handoff itself carries.
+ */
+function resolveSessionFileSlug(session: SessionFileNameSource): string {
+	const title = session.title ?? '';
+	const handoff = findMwnnHandoffLabel(session);
+	if (!handoff) {
+		return slugify(title);
+	}
+
+	return withPartSuffix(handoff.slug ?? MWNN_KANBAN_HANDOFF_FALLBACK_SLUG, title);
+}
+
+export function createSessionFileName(session: SessionFileNameSource): string {
 	return createSessionFileNameWithOptions(session, {
 		includeTimestampInFileName: true,
 	});
 }
 
 function createSessionFileNameWithOptions(
-	session: Pick<ChatSession, 'savedAt' | 'title'>,
+	session: SessionFileNameSource,
 	options: SessionFileNameOptions,
 ): string {
 	const timestamp = formatTimestamp(new Date(session.savedAt));
-	const slug = slugify(session.title);
+	const slug = resolveSessionFileSlug(session);
 
 	if (options.includeTimestampInFileName) {
 		return `${timestamp}-${slug}.json`;
@@ -129,11 +359,11 @@ function createSessionFileNameWithOptions(
 }
 
 function createConflictResolvedFileName(
-	session: Pick<ChatSession, 'savedAt' | 'title' | 'id'>,
+	session: SessionFileNameSource & Pick<ChatSession, 'id'>,
 	options: SessionFileNameOptions,
 ): string {
 	const timestamp = formatTimestamp(new Date(session.savedAt));
-	const slug = slugify(session.title);
+	const slug = resolveSessionFileSlug(session);
 	const suffix = slugify(session.id).slice(0, 12);
 
 	if (options.includeTimestampInFileName) {
@@ -148,7 +378,7 @@ function stripJsonExtension(fileName: string): string {
 }
 
 function resolveUniqueSessionFileName(
-	session: Pick<ChatSession, 'savedAt' | 'title' | 'id'>,
+	session: SessionFileNameSource & Pick<ChatSession, 'id'>,
 	options: SessionFileNameOptions,
 	reservedFileNames: Set<string>,
 ): string {

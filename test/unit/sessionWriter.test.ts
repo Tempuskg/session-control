@@ -33,6 +33,28 @@ function createSourceSession(turnCount = 2): CopilotSession {
 }
 
 suite('sessionWriter', () => {
+	test('titles an MWNN coworking handoff from the card title, not the prompt opening', () => {
+		const source = createSourceSession(1);
+		source.turns[0] = {
+			type: 'request',
+			participant: 'copilot',
+			prompt: [
+				'You are running a coworking session with the person for a Methodology With No Name (MWNN) Kanban card inside VS Code.\\',
+				'This is a Human card, but this is a working session rather than a questionnaire.\\',
+				'\\',
+				'This card is stored as a markdown file at: .mwnn/cards/card-mwca7vzy-1.md\\',
+				'Title: Resume the weekly metrics pull\\',
+			].join('\n'),
+			references: [],
+			timestamp: '2026-04-12T10:00:00.000Z',
+		};
+
+		const result = createChatSession(source, { savedAt: '2026-04-12T12:00:00.000Z' });
+
+		assert.equal(result.title, 'Resume the weekly metrics pull');
+		assert.equal(result.markdownSummary.includes('# Chat: Resume the weekly metrics pull'), true);
+	});
+
 	test('creates chat session with schema fields and generated title', () => {
 		const source = createSourceSession(1);
 		source.turns[0] = {

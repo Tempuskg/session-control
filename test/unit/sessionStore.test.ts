@@ -38,6 +38,47 @@ function createSession(id: string, savedAt: string, title: string): ChatSession 
 	};
 }
 
+const HANDOFF_TRUNCATED_TITLE =
+	'You are an AI coding agent picking up a Methodology With No Name (MWNN) Kanba...';
+
+function createHandoffPrompt(cardFile: string, cardTitle?: string): string {
+	return [
+		'You are an AI coding agent picking up a Methodology With No Name (MWNN) Kanban card.',
+		'Do the actual work this card describes in the current workspace — write code, create files, run commands as needed. Do not just describe the work.',
+		'',
+		`This card is stored as a markdown file at: .mwnn/cards/${cardFile}`,
+		...(cardTitle ? ['', `Title: ${cardTitle}`, '', 'Description:', 'Do the work.'] : []),
+	].join('\n');
+}
+
+function createHandoffSession(
+	id: string,
+	savedAt: string,
+	prompt: string,
+	title: string = HANDOFF_TRUNCATED_TITLE,
+): ChatSession {
+	const session = createSession(id, savedAt, title);
+	return {
+		...session,
+		turns: [
+			{
+				type: 'request',
+				participant: 'cursor',
+				prompt,
+				references: [],
+				timestamp: savedAt,
+			},
+			{
+				type: 'response',
+				participant: 'cursor',
+				content: 'Response',
+				toolCalls: [],
+				timestamp: savedAt,
+			},
+		],
+	};
+}
+
 suite('sessionStore', () => {
 	test('createSessionFileName uses timestamp and slugified title', () => {
 		const fileName = createSessionFileName({
@@ -46,6 +87,233 @@ suite('sessionStore', () => {
 		});
 
 		assert.equal(fileName, '2026-04-12T14-30-fix-auth-bug.json');
+	});
+
+	test('createSessionFileName names an MWNN handoff chat from the card title in its first prompt', () => {
+		const savedAt = '2026-04-12T14:30:00.000Z';
+		const fileName = createSessionFileName({
+			savedAt,
+			title: HANDOFF_TRUNCATED_TITLE,
+			turns: [
+				{
+					type: 'request',
+					participant: 'cursor',
+					prompt: createHandoffPrompt('card-abc123-1.md', 'Fix the login bug'),
+					references: [],
+					timestamp: savedAt,
+				},
+			],
+		});
+
+		assert.equal(fileName, '2026-04-12T14-30-fix-the-login-bug.json');
+		assert.equal(fileName.slice('2026-04-12T14-30-'.length).startsWith('mwnn-kanban-handoff'), false);
+	});
+
+	test('createSessionFileName names a coworking handoff whose truncated title drops the MWNN marker', () => {
+		const savedAt = '2026-04-12T14:30:00.000Z';
+		const prompt = [
+			'You are running a coworking session with the person for a Methodology With No Name (MWNN) Kanban card inside VS Code.\\',
+			'This is a Human card, but this is a working session rather than a questionnaire.\\',
+			'\\',
+			'This card is stored as a markdown file at: .mwnn/cards/card-mwca7vzy-1.md\\',
+			'Title: Resume the weekly metrics pull\\',
+		].join('\n');
+		const fileName = createSessionFileName({
+			savedAt,
+			title: 'You are running a coworking session with the person for a Methodology With No...',
+			turns: [{ type: 'request', participant: 'copilot', prompt, references: [], timestamp: savedAt }],
+		});
+
+		assert.equal(fileName, '2026-04-12T14-30-resume-the-weekly-metrics-pull.json');
+	});
+
+	test('createSessionFileName keeps a normal truncated title when the prompt is not a handoff', () => {
+		const savedAt = '2026-04-12T14:30:00.000Z';
+		const fileName = createSessionFileName({
+			savedAt,
+			title: 'Please refactor the authentication module so that it...',
+			turns: [
+				{
+					type: 'request',
+					participant: 'copilot',
+					prompt: 'Please refactor the authentication module so that it uses the new token store.\nTitle: Not a card',
+					references: [],
+					timestamp: savedAt,
+				},
+			],
+		});
+
+		assert.equal(fileName, '2026-04-12T14-30-please-refactor-the-authentication-module-so-that-it.json');
+	});
+
+	test('createSessionFileName gives different cards different slugs at the same timestamp', () => {
+		const savedAt = '2026-04-12T14:30:00.000Z';
+		const first = createSessionFileName({
+			savedAt,
+			title: HANDOFF_TRUNCATED_TITLE,
+			turns: [
+				{
+					type: 'request',
+					participant: 'cursor',
+					prompt: createHandoffPrompt('card-abc123-1.md', 'Fix the login bug'),
+					references: [],
+					timestamp: savedAt,
+				},
+			],
+		});
+		// Definition-stage handoffs carry no Title: line, so the card id in the
+		// card-file path is the identifying text.
+		const second = createSessionFileName({
+			savedAt,
+			title: 'You are an AI assistant defining a Methodology With No Name (MWNN) Kanban car...',
+			turns: [
+				{
+					type: 'request',
+					participant: 'cursor',
+					prompt: [
+						'You are an AI assistant defining a Methodology With No Name (MWNN) Kanban card so it is ready to start.',
+						'Write a clear Description based on its title and any existing context. Do not implement the work — only define it.',
+						'',
+						'This card is stored as a markdown file at: .mwnn/cards/card-def456-2.md',
+					].join('\n'),
+					references: [],
+					timestamp: savedAt,
+				},
+			],
+		});
+
+		assert.equal(first, '2026-04-12T14-30-fix-the-login-bug.json');
+		assert.equal(second, '2026-04-12T14-30-card-def456-2.json');
+		assert.notEqual(
+			first.slice('2026-04-12T14-30-'.length),
+			second.slice('2026-04-12T14-30-'.length),
+		);
+	});
+
+	test('createSessionFileName tolerates case and whitespace in the literal handoff prefix', () => {
+		const fileName = createSessionFileName({
+			savedAt: '2026-04-12T14:30:00.000Z',
+			title: '  mWnN\n  KANBAN\t handoff: Repair the export button  ',
+		});
+
+		assert.equal(fileName, '2026-04-12T14-30-repair-the-export-button.json');
+	});
+
+	test('createSessionFileName keeps the part suffix on a split handoff chat', () => {
+		const savedAt = '2026-04-12T14:30:00.000Z';
+		const fileName = createSessionFileName({
+			savedAt,
+			title: `${HANDOFF_TRUNCATED_TITLE} (Part 2/2)`,
+			turns: [
+				{
+					type: 'request',
+					participant: 'cursor',
+					prompt: createHandoffPrompt('card-abc123-1.md', 'Fix the login bug'),
+					references: [],
+					timestamp: savedAt,
+				},
+			],
+		});
+
+		assert.equal(fileName, '2026-04-12T14-30-fix-the-login-bug-part-2-2.json');
+	});
+
+	test('createSessionFileName falls back deterministically when a handoff carries no card title or id', () => {
+		const savedAt = '2026-04-12T14:30:00.000Z';
+		const fromLiteralPrefix = createSessionFileName({
+			savedAt,
+			title: 'MWNN Kanban handoff',
+		});
+		const fromTruncatedTitle = createSessionFileName({
+			savedAt,
+			title: HANDOFF_TRUNCATED_TITLE,
+		});
+
+		assert.equal(fromLiteralPrefix, '2026-04-12T14-30-mwnn-kanban-card-session.json');
+		assert.equal(fromTruncatedTitle, '2026-04-12T14-30-mwnn-kanban-card-session.json');
+	});
+
+	test('createSessionFileName leaves non-handoff names exactly as before', () => {
+		assert.equal(
+			createSessionFileName({
+				savedAt: '2026-04-12T14:30:00.000Z',
+				title: 'MWNN Kanban ideas for later',
+			}),
+			'2026-04-12T14-30-mwnn-kanban-ideas-for-later.json',
+		);
+		assert.equal(
+			createSessionFileName({
+				savedAt: '2026-04-12T14:30:00.000Z',
+				title: 'Notes on the Methodology With No Name approach',
+			}),
+			'2026-04-12T14-30-notes-on-the-methodology-with-no-name-approach.json',
+		);
+	});
+
+	test('writeSession writes handoff chats under the card name without changing the stored session', async () => {
+		const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'session-control-session-store-'));
+		const storageDirectory = path.join(tempRoot, '.chat');
+		const store = createSessionStore();
+
+		try {
+			await fs.mkdir(storageDirectory, { recursive: true });
+			const preExistingName = '2026-04-12T14-30-you-are-an-ai-coding-agent-picking-up-a-methodology.json';
+			await fs.writeFile(path.join(storageDirectory, preExistingName), '{"keep":true}', 'utf8');
+
+			const savedAt = '2026-04-12T14:30:00.000Z';
+			const first = createHandoffSession(
+				'handoff-a',
+				savedAt,
+				createHandoffPrompt('card-abc123-1.md', 'Fix the login bug'),
+			);
+			const second = createHandoffSession(
+				'handoff-b',
+				savedAt,
+				createHandoffPrompt('card-def456-2.md', 'Repair the export button'),
+			);
+
+			const firstFile = await store.writeSession(storageDirectory, first);
+			const secondFile = await store.writeSession(storageDirectory, second);
+
+			assert.equal(firstFile, '2026-04-12T14-30-fix-the-login-bug.json');
+			assert.equal(secondFile, '2026-04-12T14-30-repair-the-export-button.json');
+
+			// Stored title and bytes are exactly what writing the session would
+			// have produced before; only the chosen file name differs.
+			assert.equal(await fs.readFile(path.join(storageDirectory, firstFile), 'utf8'), JSON.stringify(first, null, 2));
+			const restored = await store.readSession(storageDirectory, firstFile);
+			assert.equal(restored.title, HANDOFF_TRUNCATED_TITLE);
+
+			// No pre-existing saved chat file is renamed or moved.
+			assert.equal(await fs.readFile(path.join(storageDirectory, preExistingName), 'utf8'), '{"keep":true}');
+		} finally {
+			await fs.rm(tempRoot, { recursive: true, force: true });
+		}
+	});
+
+	test('writeSession keeps timestamp, fallback slug, and conflict resolution for handoffs without card info', async () => {
+		const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'session-control-session-store-'));
+		const storageDirectory = path.join(tempRoot, '.chat');
+		const store = createSessionStore();
+
+		try {
+			const savedAt = '2026-04-12T14:30:00.000Z';
+			const prompt = [
+				'You are an AI coding agent picking up a Methodology With No Name (MWNN) Kanban card.',
+				'Do the actual work this card describes in the current workspace.',
+			].join('\n');
+			const first = createHandoffSession('handoff-no-card-a', savedAt, prompt);
+			const second = createHandoffSession('handoff-no-card-b', savedAt, prompt);
+
+			const firstFile = await store.writeSession(storageDirectory, first);
+			const secondFile = await store.writeSession(storageDirectory, second);
+
+			assert.equal(firstFile, '2026-04-12T14-30-mwnn-kanban-card-session.json');
+			assert.equal(secondFile, '2026-04-12T14-30-mwnn-kanban-card-session-handoff-no-c.json');
+			assert.equal(secondFile.startsWith('2026-04-12T14-30-mwnn-kanban-handoff'), false);
+		} finally {
+			await fs.rm(tempRoot, { recursive: true, force: true });
+		}
 	});
 
 	test('writeSession uses title-only filename when configured', async () => {
