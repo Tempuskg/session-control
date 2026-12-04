@@ -1,0 +1,20 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Caption,Segoe UI,41,&H00FFFFFF,&H00FFFFFF,&H3010141B,&H3010141B,-1,0,0,0,100,100,0,0,3,9,0,2,90,90,90,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:04.91,Caption,,0,0,0,,Session Control saves your AI chats\Ninto your repository.
+Dialogue: 0,0:00:04.91,0:00:07.65,Caption,,0,0,0,,Run Save Session, pick Copilot,
+Dialogue: 0,0:00:07.65,0:00:10.66,Caption,,0,0,0,,and choose the conversation\Nyou want to keep.
+Dialogue: 0,0:00:18.00,0:00:20.95,Caption,,0,0,0,,Confirm the title, and the chat is saved
+Dialogue: 0,0:00:20.95,0:00:24.94,Caption,,0,0,0,,as a plain JSON file in the .chat folder.
+Dialogue: 0,0:00:28.00,0:00:30.69,Caption,,0,0,0,,Open it from Saved Sessions.
+Dialogue: 0,0:00:30.69,0:00:34.53,Caption,,0,0,0,,The viewer shows the branch and commit\Nyou were on when you saved it,
+Dialogue: 0,0:00:34.53,0:00:38.50,Caption,,0,0,0,,so every conversation stays tied\Nto the code it produced.
+Dialogue: 0,0:00:54.00,0:00:56.95,Caption,,0,0,0,,Later, resume it in a fresh chat.
+Dialogue: 0,0:00:56.95,0:01:01.79,Caption,,0,0,0,,The saved turns load back in as context,\Nso you can pick up where you left off.
+Dialogue: 0,0:01:01.79,0:01:05.86,Caption,,0,0,0,,Session Control is free.\NLinks are in the description.

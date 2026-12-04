@@ -1,0 +1,20 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Caption,Segoe UI,36,&H00FFFFFF,&H00FFFFFF,&H00121B29,&H00121B29,-1,0,0,0,100,100,0,0,3,14,0,2,100,100,25,1
+Style: Header,Segoe UI,25,&H00F9CC55,&H00FFFFFF,&H00121B29,&H00121B29,-1,0,0,0,100,100,0,0,3,9,0,8,70,70,18,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:06.00,0:01:00.83,Header,,0,0,0,,SESSION CONTROL  |  FREE HOW-TO  |  REVIEW DRAFT
+Dialogue: 0,0:00:06.00,0:00:11.00,Caption,,0,0,0,,1. Save a conversation from your editor
+Dialogue: 0,0:00:11.00,0:00:18.00,Caption,,0,0,0,,Run Session Control: Save Session...
+Dialogue: 0,0:00:18.00,0:00:25.00,Caption,,0,0,0,,Choose the conversation and confirm its title
+Dialogue: 0,0:00:25.00,0:00:32.00,Caption,,0,0,0,,The saved session is stored in your repository
+Dialogue: 0,0:00:32.00,0:00:41.00,Caption,,0,0,0,,2. Browse your saved conversations
+Dialogue: 0,0:00:41.00,0:00:48.00,Caption,,0,0,0,,Open a session to review its transcript
+Dialogue: 0,0:00:48.00,0:00:54.00,Caption,,0,0,0,,3. Choose Resume This Session in Chat
+Dialogue: 0,0:00:54.00,0:01:00.83,Caption,,0,0,0,,The saved conversation supplies context for the new chat

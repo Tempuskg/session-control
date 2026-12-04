@@ -32,3 +32,8 @@ TYPESAFE_AI_PLAN.md
 
 # Playwright MCP browser console logs and page snapshots
 .playwright-mcp/
+
+# Demo video/audio renders and local editor settings snapshots (large or private)
+.mwnn/artifacts/**/*.mp4
+.mwnn/artifacts/**/*.wav
+.mwnn/artifacts/**/editor-settings-*.json

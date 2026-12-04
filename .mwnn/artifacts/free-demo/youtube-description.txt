@@ -1,0 +1,8 @@
+Title: How to save and resume AI chats with Session Control (free)
+
+Save an AI chat into your repository, browse saved conversations, and resume a conversation as context in a new chat using Session Control's free workflow.
+
+VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=darrenjmcleod.session-control
+Open VSX: https://open-vsx.org/extension/darrenjmcleod/session-control
+
+LOCAL REVIEW DRAFT ONLY: not approved for upload. The source footage has Commit: n/a and must be replaced with a genuine commit-association shot before publication. The ending review note must also be replaced before upload. No new live recording was captured.

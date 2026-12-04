@@ -1,0 +1,14 @@
+{
+  "sourceFile": ".chat/review-extension-metadata-free-demo.json",
+  "id": "af61470b-72bd-41b1-948c-d9c8c5332f60",
+  "title": "Review extension metadata - free demo",
+  "savedAt": "2026-11-22T12:44:18.116Z",
+  "provider": "copilot",
+  "git": {
+    "branch": "main",
+    "commit": "e40d9756cd1b2acdcea0b2d83677025e23b7cade",
+    "dirty": true
+  },
+  "totalTurns": 2,
+  "repositoryHead": "e40d9756cd1b2acdcea0b2d83677025e23b7cade"
+}

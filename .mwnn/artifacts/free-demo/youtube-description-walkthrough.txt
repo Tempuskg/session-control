@@ -1,0 +1,14 @@
+Title: How to save AI chats, see their commit, and resume with Session Control (free)
+
+Save a Copilot conversation into your repository, see the branch and commit stored with it, and resume the saved context in a fresh chat.
+
+This 75-second how-to uses captured steps from VS Code. Saving, viewing commit metadata, and resuming are free Session Control features.
+
+VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=darrenjmcleod.session-control
+Open VSX: https://open-vsx.org/extension/darrenjmcleod/session-control
+
+00:00 Free workflow overview
+00:05 Save a conversation
+00:37 See its branch and commit
+00:49 Resume it in a fresh chat
+01:08 Install Session Control

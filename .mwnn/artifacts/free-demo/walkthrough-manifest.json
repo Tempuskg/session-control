@@ -1,0 +1,116 @@
+{
+  "format": "captured-step walkthrough",
+  "duration": 75,
+  "slides": [
+    {
+      "file": "walkthrough-01.png",
+      "duration": 5,
+      "source": null,
+      "crop": null,
+      "title": "How to save and resume an AI chat"
+    },
+    {
+      "file": "walkthrough-02.png",
+      "duration": 7,
+      "source": "step-command.png",
+      "crop": [
+        986,
+        66,
+        1575,
+        91
+      ],
+      "title": "1. Run Save Session..."
+    },
+    {
+      "file": "walkthrough-03.png",
+      "duration": 7,
+      "source": "step-provider.png",
+      "crop": [
+        980,
+        5,
+        1580,
+        146
+      ],
+      "title": "Choose the chat provider"
+    },
+    {
+      "file": "walkthrough-04.png",
+      "duration": 7,
+      "source": "step-select-session.png",
+      "crop": [
+        980,
+        5,
+        1580,
+        165
+      ],
+      "title": "Pick the conversation to save"
+    },
+    {
+      "file": "walkthrough-05.png",
+      "duration": 6,
+      "source": "step-title.png",
+      "crop": [
+        980,
+        5,
+        1580,
+        100
+      ],
+      "title": "Give the saved session a useful title"
+    },
+    {
+      "file": "walkthrough-06.png",
+      "duration": 5,
+      "source": "step-saved.png",
+      "crop": [
+        2090,
+        1324,
+        2552,
+        1358
+      ],
+      "title": "Saved as a plain JSON file"
+    },
+    {
+      "file": "walkthrough-07.png",
+      "duration": 12,
+      "source": "step-commit.png",
+      "crop": [
+        1208,
+        86,
+        2026,
+        414
+      ],
+      "title": "2. See the commit associated with the chat"
+    },
+    {
+      "file": "walkthrough-08.png",
+      "duration": 7,
+      "source": "step-resume-command.png",
+      "crop": [
+        980,
+        5,
+        1580,
+        96
+      ],
+      "title": "3. Resume the saved conversation"
+    },
+    {
+      "file": "walkthrough-09.png",
+      "duration": 12,
+      "source": "step-resume-result.png",
+      "crop": [
+        2052,
+        140,
+        2545,
+        380
+      ],
+      "title": "The saved context loads in a fresh chat"
+    },
+    {
+      "file": "walkthrough-10.png",
+      "duration": 7,
+      "source": null,
+      "crop": null,
+      "title": "Keep the conversation with your code"
+    }
+  ]
+}

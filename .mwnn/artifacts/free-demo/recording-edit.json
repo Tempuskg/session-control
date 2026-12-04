@@ -1,0 +1,29 @@
+{
+  "source": "live-raw-1080p.mp4 (1080p copy of Videos/Screen Recordings/Recording 2026-11-22 132719.mp4, 403.2 s)",
+  "segments_source_seconds": [
+    [
+      240.8,
+      259.0,
+      "provider picker, Copilot, session list, select session, title box"
+    ],
+    [
+      275.5,
+      285.0,
+      "title confirmed with Enter, saved notification"
+    ],
+    [
+      297.8,
+      340.5,
+      "Saved Sessions view, viewer with main @ e40d975, Resume in Chat, loaded 2/2 turns"
+    ]
+  ],
+  "removed": [
+    "0-240.8 idle wait, failed first palette attempt, palette recent list with Pro commands",
+    "259.0-275.5 waiting on title box",
+    "285.0-297.8 idle and palette recent list with Pro commands",
+    "340.5-end Snipping Tool window, LinkedIn and desktop windows"
+  ],
+  "blurred": "Saved Sessions row 'Pre-purchase harvest dry-run ...' (names a Pro feature) from 27.3 s to end at x=96,y=804",
+  "transitions": "0.3 s fades at each cut; silent AAC track; padded 1920x1044 to 1920x1080",
+  "output_duration_seconds": 70.433
+}
