@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-04
+
+### Added
+
+- **Coding agents are asked to commit saved sessions with your code.** When the storage folder is not git-ignored and `session-control.includeInGitignore` is off, Session Control adds a marked block to an existing `AGENTS.md` and `.github/copilot-instructions.md` in each open workspace. The block asks coding agents to stage changes under the storage folder in the same commit as the related code. Text outside the markers is never changed, and neither file is created if it does not exist.
+
+### Changed
+
+- MWNN Kanban handoff sessions are titled and named after the card they work on (the card title, or the card id) instead of the generic "You are an AI coding agent picking up..." opening. A "(part i/n)" suffix on split sessions is kept.
+
 ## [1.16.0] - 2026-11-25
 
 ### Added
