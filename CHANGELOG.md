@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-05
+
+### Added
+
+- **Collapse individual prompts in Prompts view.** With Prompts view on in the Session Viewer, each prompt gets a ▼/▶ button that folds it down to a one-line preview. Search still finds matches inside collapsed prompts and expands them. Turning Prompts view off expands every prompt and removes the buttons.
+- **Offer to create the commit-storage instruction file.** When saved sessions should be committed but the workspace has neither `AGENTS.md` nor `.github/copilot-instructions.md`, Session Control asks whether to create `AGENTS.md`, `.github/copilot-instructions.md`, or both with the commit-storage guidance. Choosing **Not now** or dismissing the message stops the question for that workspace; adding either file yourself later still gets the guidance. A file created by someone else while the question is open is left untouched.
+
+### Changed
+
+- The commit-storage instruction check no longer delays extension startup.
+
 ## [1.17.0] - 2026-12-04
 
 ### Added
