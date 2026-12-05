@@ -45,12 +45,23 @@ function renderToolCallHtml(toolCall: ToolCall): string {
 		</details>`;
 }
 
+/** Compact single-line preview for a collapsed prompt in Prompts view. */
+function buildPromptPreview(prompt: string, maxLength = 120): string {
+	const plain = prompt.replace(/\s+/g, ' ').trim();
+	if (plain.length <= maxLength) {
+		return plain;
+	}
+	return `${plain.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
+}
+
 function renderRequestTurnHtml(turn: RequestTurn, index: number): string {
 	const timestamp = escapeHtml(formatDate(turn.timestamp));
 	const contentHtml = marked.parse(turn.prompt) as string;
 	const refsHtml = turn.references.length > 0
 		? `<div class="references">${turn.references.map((r) => `<span class="ref-chip">${escapeHtml(r)}</span>`).join('')}</div>`
 		: '';
+	const bodyId = `promptBody${index}`;
+	const preview = escapeHtml(buildPromptPreview(turn.prompt));
 
 	return `<div class="turn turn-request" data-index="${index}">
 		<div class="turn-header">
@@ -58,8 +69,11 @@ function renderRequestTurnHtml(turn: RequestTurn, index: number): string {
 			<span class="turn-participant">${escapeHtml(turn.participant)}</span>
 			<span class="turn-timestamp">${timestamp}</span>
 		</div>
-		<div class="turn-content">${contentHtml}</div>
-		${refsHtml}
+		<div class="prompt-preview">${preview}</div>
+		<div class="prompt-body" id="${bodyId}">
+			<div class="turn-content">${contentHtml}</div>
+			${refsHtml}
+		</div>
 	</div>`;
 }
 
@@ -279,6 +293,9 @@ export function buildPageHtml(
 				if (current.classList.contains('reply-group')) {
 					setReplyGroupExpanded(current, true);
 				}
+				if (current.classList.contains('turn-request') && current.classList.contains('collapsed')) {
+					setPromptCollapsed(current, false);
+				}
 				current = current.parentElement;
 			}
 		}
@@ -320,6 +337,9 @@ export function buildPageHtml(
 						}
 						const tagName = parentElement.tagName;
 						if (tagName === 'SCRIPT' || tagName === 'STYLE' || tagName === 'MARK') {
+							return NodeFilter.FILTER_REJECT;
+						}
+						if (parentElement.closest('.prompt-preview') || parentElement.closest('.prompt-collapse-toggle')) {
 							return NodeFilter.FILTER_REJECT;
 						}
 						if (node.nodeValue.toLowerCase().indexOf(normalizedTerm) === -1) {
@@ -416,9 +436,36 @@ export function buildPageHtml(
 			button.textContent = (expanded ? 'Hide ' : 'Show ') + count + ' ' + pluralize(count, 'response', 'responses');
 		}
 
+		function setPromptCollapsed(turn, collapsed) {
+			turn.classList.toggle('collapsed', collapsed);
+			const button = turn.querySelector('.prompt-collapse-toggle');
+			if (!button) {
+				return;
+			}
+			button.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+			button.setAttribute('aria-label', collapsed ? 'Expand prompt' : 'Collapse prompt');
+			button.textContent = collapsed ? '▶' : '▼';
+		}
+
 		function setPromptsView(enabled) {
 			promptsViewToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
 			conversation.classList.toggle('prompts-view', enabled);
+			for (const turn of conversation.querySelectorAll('.turn-request')) {
+				if (!enabled) {
+					setPromptCollapsed(turn, false);
+					turn.querySelector('.prompt-collapse-toggle')?.remove();
+					continue;
+				}
+				const promptToggle = document.createElement('button');
+				promptToggle.type = 'button';
+				promptToggle.className = 'prompt-collapse-toggle';
+				promptToggle.setAttribute('aria-controls', turn.querySelector('.prompt-body').id);
+				promptToggle.addEventListener('click', function () {
+					setPromptCollapsed(turn, !turn.classList.contains('collapsed'));
+				});
+				turn.querySelector('.turn-header').prepend(promptToggle);
+				setPromptCollapsed(turn, false);
+			}
 			if (!enabled) {
 				return;
 			}

@@ -204,6 +204,14 @@ suite('renderTurnHtml — request turn', () => {
 		const html = renderTurnHtml({ ...requestTurn, references: [] }, 0);
 		assert.ok(!html.includes('ref-chip'), 'ref-chip should not appear when no references');
 	});
+
+	test('includes a target body and truncated preview for long prompts', () => {
+		const longPrompt = 'A'.repeat(200);
+		const html = renderTurnHtml({ ...requestTurn, prompt: longPrompt }, 2);
+		assert.ok(html.includes('class="prompt-preview"'), 'preview missing');
+		assert.ok(html.includes(`${'A'.repeat(119)}…`), 'preview should truncate with ellipsis');
+		assert.ok(html.includes('id="promptBody2"'), 'prompt body id missing');
+	});
 });
 
 suite('renderTurnHtml — response turn', () => {
@@ -361,12 +369,33 @@ suite('buildPageHtml — prompts view', () => {
 		const html = makePage(makeSession({ turns }));
 		assert.ok(html.includes("promptsViewToggle.addEventListener('click'"), 'toggle listener missing');
 		assert.ok(html.includes("replyToggle.addEventListener('click'"), 'expander listener missing');
+		assert.ok(html.includes("promptToggle.addEventListener('click'"), 'prompt collapse listener missing');
 	});
 
 	test('uses no inline on* handler attributes in its own markup', () => {
 		const html = makePage(makeSession({ turns }));
 		const markup = html.replace(/<script[\s\S]*?<\/script>/g, '');
 		assert.ok(!/<[a-z][^>]*\son[a-z]+\s*=/i.test(markup), 'inline on* attribute found');
+	});
+
+	test('wires a collapse button to each request body when enabling Prompts view', () => {
+		const html = makePage(makeSession({ turns }));
+		const bodyIds = html.match(/class="prompt-body" id="promptBody\d+"/g) ?? [];
+		assert.equal(bodyIds.length, 3, 'one collapse target per request turn');
+		assert.equal(new Set(bodyIds).size, bodyIds.length, 'each collapse target must have a unique ID');
+		assert.ok(html.includes("for (const turn of conversation.querySelectorAll('.turn-request'))"), 'only request turns receive buttons');
+		assert.ok(html.includes("const promptToggle = document.createElement('button')"), 'collapse control must be a native button');
+		assert.ok(html.includes("promptToggle.type = 'button'"), 'collapse control must have type=button');
+		assert.ok(html.includes("promptToggle.setAttribute('aria-controls', turn.querySelector('.prompt-body').id)"), 'aria-controls must target this prompt body');
+		assert.ok(html.includes("turn.querySelector('.turn-header').prepend(promptToggle)"), 'button must appear in the turn header');
+		assert.ok(html.includes('setPromptCollapsed(turn, false)'), 'enabling Prompts view must reset prompts to expanded');
+		assert.ok(html.includes("button.setAttribute('aria-expanded', collapsed ? 'false' : 'true')"), 'aria-expanded wiring missing');
+	});
+
+	test('does not put collapse controls on response turns', () => {
+		const html = renderTurnHtml(makeResponse('a reply only'), 0);
+		assert.ok(!html.includes('prompt-collapse-toggle'), 'response turns must not emit collapse controls');
+		assert.ok(!html.includes('prompt-preview'), 'response turns must not emit prompt previews');
 	});
 
 	test('renders one expander per prompt that has replies, with counts', () => {
@@ -415,10 +444,22 @@ suite('buildPageHtml — prompts view', () => {
 		assert.ok(html.includes('setReplyGroupExpanded(current, true)'), 'reply group expansion missing');
 	});
 
+	test('lets search reveal matches inside collapsed prompts', () => {
+		const html = makePage(makeSession({ turns }));
+		assert.ok(html.includes("current.classList.contains('turn-request') && current.classList.contains('collapsed')"), 'openAncestorDetails must detect collapsed prompts');
+		assert.ok(html.includes('setPromptCollapsed(current, false)'), 'collapsed prompts must expand on match navigation');
+		assert.ok(html.includes("parentElement.closest('.prompt-preview')"), 'search must skip preview text to avoid double-counting');
+	});
+
 	test('keeps the default page state with the mode off', () => {
 		const html = makePage(makeSession({ turns }));
 		assert.ok(html.includes('<details class="section" open>'), 'summary should be open');
 		assert.ok(html.includes('<details class="section">'), 'conversation should be closed');
 		assert.ok(!html.includes('prompts-view"'), 'mode class must not be server-rendered');
+		assert.ok(!html.split('<script')[0]!.includes('prompt-collapse-toggle'), 'mode off must emit no collapse controls');
+		assert.ok(html.includes("turn.querySelector('.prompt-collapse-toggle')?.remove()"), 'turning the mode off must remove collapse controls');
+		assert.ok(!/<div class="conversation[^"]*prompts-view/.test(html), 'conversation must not start in prompts-view');
+		assert.ok(html.includes('id="conversation"'), 'conversation container must exist');
+		assert.ok(html.includes('class="prompt-body"'), 'prompt bodies must remain in the default layout');
 	});
 });

@@ -81,7 +81,8 @@ body {
 }
 
 .open-json-btn:focus-visible,
-.reply-toggle:focus-visible {
+.reply-toggle:focus-visible,
+.prompt-collapse-toggle:focus-visible {
 	outline: 1px solid var(--vscode-focusBorder);
 	outline-offset: 2px;
 }
@@ -315,6 +316,47 @@ details[open] > .section-header::before {
 
 .reply-toggle:hover {
 	background-color: var(--vscode-toolbar-hoverBackground);
+}
+
+.prompt-collapse-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	font-family: var(--vscode-font-family);
+	font-size: 11px;
+	line-height: 1;
+	color: var(--vscode-descriptionForeground);
+	background: none;
+	border: 1px solid transparent;
+	border-radius: 3px;
+	padding: 2px 5px;
+	cursor: pointer;
+}
+
+.prompt-collapse-toggle:hover {
+	color: var(--vscode-foreground);
+	background-color: var(--vscode-toolbar-hoverBackground);
+	border-color: var(--vscode-panel-border);
+}
+
+.prompt-preview {
+	display: none;
+	padding: 6px 14px 8px;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.conversation.prompts-view .turn-request.collapsed .prompt-preview {
+	display: block;
+}
+
+.conversation.prompts-view .turn-request.collapsed .prompt-body {
+	display: none;
 }
 
 .turn-header {
