@@ -362,7 +362,7 @@ cannot be opened, Session Control falls back to the VS Code chat resume flow.
 | `session-control.cursor.projectsPath` | `""` | Optional Cursor projects directory for Agent transcript import; when empty, Session Control uses `~/.cursor/projects` |
 | `session-control.autoSaveOnChatResponse` | `false` | Enable project-scoped auto-save for this workspace folder after each detected response or transcript update |
 | `session-control.autoSave.providers` | all four | Providers monitored while workspace-scoped auto-save is enabled — `copilot`, `codex`, `claude-code`, `cursor`. `copilot` includes both VS Code Copilot Chat and GitHub Copilot CLI sources |
-| `session-control.includeInGitignore` | `false` | Add storage folder to `.gitignore`. While `false` and the folder is not ignored, Session Control adds a marked block to an existing `AGENTS.md` and `.github/copilot-instructions.md` asking coding agents to commit saved sessions with the related code |
+| `session-control.includeInGitignore` | `false` | Add storage folder to `.gitignore`. While `false` and the folder is not ignored, Session Control adds a marked block to an existing `AGENTS.md` and `.github/copilot-instructions.md` asking coding agents to commit saved sessions with the related code. If neither file exists, it asks once per workspace which one to create |
 | `session-control.resume.maxTurns` | `50` | Max turns injected when resuming |
 | `session-control.resume.overflowStrategy` | `summarize` | `summarize`, `truncate`, or `recent-only` |
 | `session-control.resume.maxContextChars` | `80000` | Hard cap on characters injected as context |

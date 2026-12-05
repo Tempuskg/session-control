@@ -660,7 +660,10 @@ export interface InstallCommitStorageInstructionDeps {
 	includeInGitignore?: boolean;
 	log: (message: string) => void;
 	readFile?: (filePath: string) => Promise<string>;
-	writeFile?: (filePath: string, content: string) => Promise<void>;
+	writeFile?: (filePath: string, content: string, create?: boolean) => Promise<void>;
+	chooseMissingTargets?: () => Promise<'agents' | 'copilot' | 'both' | undefined>;
+	isMissingTargetsPromptSuppressed?: () => boolean;
+	suppressMissingTargetsPrompt?: () => void | Promise<void>;
 }
 
 export interface InstallCommitStorageInstructionResult {
@@ -680,8 +683,12 @@ export async function installCommitStorageInstruction(
 	}
 
 	const readFile = deps.readFile ?? ((filePath: string) => fs.readFile(filePath, 'utf8'));
-	const writeFile =
-		deps.writeFile ?? ((filePath: string, content: string) => fs.writeFile(filePath, content, 'utf8'));
+	const writeFile = deps.writeFile ?? (async (filePath: string, content: string, create = false) => {
+		if (create) {
+			await fs.mkdir(path.dirname(filePath), { recursive: true });
+		}
+		await fs.writeFile(filePath, content, { encoding: 'utf8', flag: create ? 'wx' : 'w' });
+	});
 	const workspaceRoot = deps.workspaceRoot;
 
 	let gitignoreContent = '';
@@ -700,29 +707,44 @@ export async function installCommitStorageInstruction(
 		return { status: 'ignored', updatedFiles: [] };
 	}
 
-	const targetFiles = [
-		path.join(workspaceRoot, 'AGENTS.md'),
-		path.join(workspaceRoot, '.github', 'copilot-instructions.md'),
-	];
-	const updatedFiles: string[] = [];
+	const agentsFile = path.join(workspaceRoot, 'AGENTS.md');
+	const copilotFile = path.join(workspaceRoot, '.github', 'copilot-instructions.md');
+	const targetFiles = [agentsFile, copilotFile];
+	const targetsToUpdate = new Map<string, string>();
+	let missingTargets = 0;
 	for (const targetFile of targetFiles) {
-		let existing: string;
 		try {
-			existing = await readFile(targetFile);
+			targetsToUpdate.set(targetFile, await readFile(targetFile));
 		} catch (error) {
-			if (!isMissingFileError(error)) {
+			if (isMissingFileError(error)) {
+				missingTargets++;
+			} else {
 				deps.log(`[commit-storage] Could not read ${targetFile}: ${getErrorMessage(error)}`);
 			}
-			continue;
 		}
-
+	}
+	const create = missingTargets === targetFiles.length;
+	if (create && deps.chooseMissingTargets && !deps.isMissingTargetsPromptSuppressed?.()) {
+		const choice = await deps.chooseMissingTargets();
+		if (!choice) {
+			await deps.suppressMissingTargetsPrompt?.();
+		}
+		if (choice === 'agents' || choice === 'both') {
+			targetsToUpdate.set(agentsFile, '');
+		}
+		if (choice === 'copilot' || choice === 'both') {
+			targetsToUpdate.set(copilotFile, '');
+		}
+	}
+	const updatedFiles: string[] = [];
+	for (const [targetFile, existing] of targetsToUpdate) {
 		const upserted = upsertCommitStorageInstructionBlock(existing, deps.storagePath);
 		if (!upserted.changed) {
 			continue;
 		}
 
 		try {
-			await writeFile(targetFile, upserted.content);
+			await writeFile(targetFile, upserted.content, create);
 			updatedFiles.push(targetFile);
 			deps.log(`[commit-storage] Installed commit-storage instruction in ${targetFile}.`);
 		} catch (error) {
@@ -735,6 +757,7 @@ export async function installCommitStorageInstruction(
 
 async function installCommitStorageInstructionsForOpenWorkspaces(
 	output: vscode.OutputChannel,
+	state: vscode.Memento,
 ): Promise<void> {
 	for (const workspaceFolder of vscode.workspace.workspaceFolders ?? []) {
 		try {
@@ -746,11 +769,21 @@ async function installCommitStorageInstructionsForOpenWorkspaces(
 			const storagePath = path
 				.relative(workspaceFolder.uri.fsPath, storageDirectory)
 				.replace(/\\/g, '/');
+			const workspaceKey = `session-control.commitStoragePromptSuppressed:${workspaceFolder.uri.toString()}`;
 			await installCommitStorageInstruction({
 				workspaceRoot: workspaceFolder.uri.fsPath,
 				storagePath,
 				includeInGitignore: configuration.get<boolean>('includeInGitignore', false),
 				log: (message) => output.appendLine(message),
+				chooseMissingTargets: async () => {
+					const choice = await vscode.window.showInformationMessage(
+						`Session Control can add repo-local AI instructions so coding agents commit saved sessions with related code. Choose where to add the guidance.`,
+						'AGENTS.md', '.github/copilot-instructions.md', 'Both', 'Not now',
+					);
+					return choice === 'AGENTS.md' ? 'agents' : choice === '.github/copilot-instructions.md' ? 'copilot' : choice === 'Both' ? 'both' : undefined;
+				},
+				isMissingTargetsPromptSuppressed: () => state.get<boolean>(workspaceKey) === true,
+				suppressMissingTargetsPrompt: async () => { await state.update(workspaceKey, true); },
 			});
 		} catch (error) {
 			output.appendLine(
@@ -3096,7 +3129,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 			`[configuration] Migrated legacy ${migration.scope} save provider "${migration.provider}" to session-control.autoSave.providers for ${migration.workspaceFolder}.`,
 		);
 	}
-	await installCommitStorageInstructionsForOpenWorkspaces(output);
+	void installCommitStorageInstructionsForOpenWorkspaces(output, context.globalState);
 
 	// Route session files skipped by listSessions (parse/validation failures) to
 	// the Session Control output channel so they are diagnosable instead of
