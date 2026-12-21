@@ -25,6 +25,10 @@ import {
 import { migrateLegacyAutoSaveProviderSettings } from './autoSaveConfigurationMigration';
 import { createAutoSaveWorkspaceLifecycle } from './autoSaveWorkspaceManager';
 import {
+	createDefaultKnowledgeMaintenanceCaptureDeps,
+	requestKnowledgePreparationAfterCapture,
+} from './knowledgeMaintenanceCapture';
+import {
 	ANALYSIS_CHAT_DETAIL_DEFAULT_MODEL,
 	ANALYSIS_CHAT_DETAIL_HANDOFF,
 	buildAnalysisHandoffPrompt,
@@ -281,6 +285,10 @@ interface SaveSourceSessionFlowDeps {
 		action: SessionPruneAction,
 	) => Promise<{ archived: number; deleted: number }>;
 	showInformationMessage: (message: string) => Thenable<unknown>;
+	afterSessionsCaptured?: (
+		workspaceFolder: vscode.WorkspaceFolder,
+		fileNames: readonly string[],
+	) => Promise<void>;
 }
 
 interface SaveSessionFlowDeps extends SaveSourceSessionFlowDeps {
@@ -1293,6 +1301,13 @@ function createDefaultSaveSourceSessionFlowDeps(): SaveSourceSessionFlowDeps {
 		pruneSessions: async (storageDirectory, maxSavedSessions, action) =>
 			sessionStore.pruneSessions(storageDirectory, maxSavedSessions, action),
 		showInformationMessage: (message: string) => vscode.window.showInformationMessage(message),
+		afterSessionsCaptured: async (workspaceFolder, fileNames) => {
+			await requestKnowledgePreparationAfterCapture(
+				workspaceFolder,
+				fileNames,
+				createDefaultKnowledgeMaintenanceCaptureDeps(() => undefined),
+			);
+		},
 	};
 }
 
@@ -1378,6 +1393,14 @@ export async function runSaveSourceSessionFlow(
 
 		if (pruneResult.deleted > 0) {
 			void deps.showInformationMessage(`Deleted ${pruneResult.deleted} old session file(s) after save.`);
+		}
+	}
+
+	if (deps.afterSessionsCaptured) {
+		try {
+			await deps.afterSessionsCaptured(workspaceFolder, writtenFiles);
+		} catch {
+			// Capture already succeeded; preparation stays best-effort and must not undo the save.
 		}
 	}
 

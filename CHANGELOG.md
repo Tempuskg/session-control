@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Prepare Knowledge Maintenance** is a public command and Saved Sessions action. After capture, `session-control.knowledge.prepareOnCapture` can ask Pro to match saved sessions to this workspace, apply the permitted data scope, and write a review packet. The setting stays off by default. Harvest bundle, provider, confidence, exclude-path, and company-policy settings are now public Session Control configuration that the Pro package reads.
+
 ## [1.18.0] - 2026-12-05
 
 ### Added

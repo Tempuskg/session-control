@@ -189,6 +189,7 @@ suite('pro boundary', () => {
 				'session-control-pro.harvestKnowledge',
 				'session-control-pro.harvestSessionFromExplorer',
 				'session-control-pro.harvestSessionFromExplorer',
+				'session-control-pro.prepareKnowledgeMaintenance',
 				'session-control-pro.searchSessions',
 				'session-control-pro.syncAiSkills',
 			],

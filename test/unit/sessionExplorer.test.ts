@@ -752,6 +752,7 @@ suite('session explorer', () => {
 			{ command: 'session-control.cleanupOrphanedParts', group: '3_autosave@3', when: 'view == session-control.sessionExplorer' },
 			{ command: 'session-control-pro.harvestKnowledge', group: '4_knowledge@1', when: proLoaded },
 			{ command: PRO_SYNC_AI_SKILLS_COMMAND, group: '4_knowledge@2', when: proLoaded },
+			{ command: 'session-control-pro.prepareKnowledgeMaintenance', group: '4_knowledge@3', when: proLoaded },
 			{ command: PRO_GIT_SYNC_PUSH_COMMAND, group: '5_gitSync@1', when: proLoaded },
 			{ command: PRO_GIT_SYNC_PULL_COMMAND, group: '5_gitSync@2', when: proLoaded },
 			{ command: 'session-control.upgradeToPro', group: '9_pro@1', when: unlicensed },

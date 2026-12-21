@@ -229,6 +229,11 @@
         "category": "Session Control Pro"
       },
       {
+        "command": "session-control-pro.prepareKnowledgeMaintenance",
+        "title": "Prepare Knowledge Maintenance",
+        "category": "Session Control Pro"
+      },
+      {
         "command": "session-control-pro.previewHarvest",
         "title": "Preview Knowledge Harvest (Dry Run)",
         "category": "Session Control Pro"
@@ -282,6 +287,75 @@
           "type": "string",
           "default": ".chat",
           "description": "Folder (relative to workspace root) where chat sessions are saved.",
+          "scope": "resource"
+        },
+        "session-control.knowledge.bundlePath": {
+          "type": "string",
+          "default": "./knowledge",
+          "description": "Workspace-relative folder where Pro knowledge harvesting writes the OKF bundle.",
+          "scope": "resource"
+        },
+        "session-control.knowledge.conceptTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "Playbook",
+            "Decision",
+            "Reference",
+            "CodePattern",
+            "Pitfall"
+          ],
+          "description": "Concept types Pro knowledge harvesting may propose. Session summaries are always included.",
+          "scope": "resource"
+        },
+        "session-control.knowledge.includeProviders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "copilot",
+            "codex",
+            "cursor",
+            "claude-code"
+          ],
+          "description": "Saved-session providers included when Pro prepares or harvests knowledge for this workspace.",
+          "scope": "resource"
+        },
+        "session-control.knowledge.minConfidence": {
+          "type": "number",
+          "default": 0.6,
+          "description": "Minimum harvest confidence (0-1) for proposing a knowledge concept.",
+          "scope": "resource"
+        },
+        "session-control.knowledge.prepareOnCapture": {
+          "type": "boolean",
+          "default": false,
+          "description": "After a session is saved in this workspace, ask Pro to prepare a knowledge-maintenance packet. Off by default. Preparation never writes the knowledge bundle.",
+          "scope": "resource"
+        },
+        "session-control.knowledge.excludePaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Workspace-relative files or folders whose content is outside the permitted knowledge data scope. Matching captured sessions are held for review and their protected text is not copied into the maintenance packet.",
+          "scope": "resource"
+        },
+        "session-control.knowledge.companyPolicyPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "CLAUDE.md",
+            "AGENTS.md",
+            "plans"
+          ],
+          "description": "Workspace-relative policy files used to detect proposed company-policy changes. Those proposals are staged for human resolution.",
           "scope": "resource"
         },
         "session-control.save.provider": {
@@ -866,6 +940,9 @@
           "command": "session-control-pro.harvestKnowledge"
         },
         {
+          "command": "session-control-pro.prepareKnowledgeMaintenance"
+        },
+        {
           "command": "session-control-pro.previewHarvest",
           "when": "session-control.proFeaturesLoaded && !session-control.hasProLicense"
         },
@@ -978,6 +1055,11 @@
           "command": "session-control-pro.harvestKnowledge",
           "when": "view == session-control.sessionExplorer && session-control.proFeaturesLoaded",
           "group": "4_knowledge@1"
+        },
+        {
+          "command": "session-control-pro.prepareKnowledgeMaintenance",
+          "when": "view == session-control.sessionExplorer && session-control.proFeaturesLoaded",
+          "group": "4_knowledge@3"
         },
         {
           "command": "session-control-pro.syncAiSkills",
