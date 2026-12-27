@@ -40,6 +40,7 @@ media/screenshots/README.md
 # Local workspace/session data
 .chat/**
 knowledge/**
+.playwright-mcp/**
 
 # Kanban board / task tracking — dev-only
 .mwnn/**

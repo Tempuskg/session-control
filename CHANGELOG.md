@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-27
+
 ### Added
 
 - **Prepare Knowledge Maintenance** is a public command and Saved Sessions action. After capture, `session-control.knowledge.prepareOnCapture` can ask Pro to match saved sessions to this workspace, apply the permitted data scope, and write a review packet. The setting stays off by default. Harvest bundle, provider, confidence, exclude-path, and company-policy settings are now public Session Control configuration that the Pro package reads.
@@ -14,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Implement Analysis** now has its own inline button (rocket icon) on analyzed sessions in Saved Sessions, and it is still in the right-click menu. It replaces the inline **Reanalyze This Session** button, which is now in the right-click menu only.
+- Updated the bundled Pro package to 0.11.0, which adds the Prepare Knowledge Maintenance command.
 
 ### Fixed
 

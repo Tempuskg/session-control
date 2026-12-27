@@ -113,6 +113,7 @@ and the Pro commands unlock in place.
 | Harvest Knowledge to OKF Bundle | Distill saved sessions into a durable, linked knowledge bundle for the workspace |
 | Import and Harvest Word Document... | Import an ordered DOCX source with provenance, then review its extracted knowledge before writing |
 | Harvest This Session | Run the same harvest scoped to one session from the Session Explorer |
+| Prepare Knowledge Maintenance | Prepare a local review packet: it holds back sessions that match your excluded paths or contain likely secrets, lists items that need your decision, and writes no knowledge files. To run it after each save, turn on `session-control.knowledge.prepareOnCapture` (off by default) |
 | Search Saved Sessions (All Workspaces) | Full-text quick pick across every saved session, including workspaces that are not open |
 | Export Session to AI Control File... | Right-click one session in Saved Sessions and turn it into a Cursor rule, Claude Code skill, Copilot `*.instructions.md` file, or `AGENTS.md` section, reviewed before anything is written |
 | Sync AI Skills Across Assistants | Keep the same repo guidance matching across Copilot, Cursor, Claude Code, and Codex copies, including edits made to any copy, and ask before overwriting |
@@ -299,8 +300,9 @@ uses its own model; choosing Chat opens the prompt in the in-editor chat for rev
 across the open workspace folders, finds the newest saved analysis report still on disk, and
 opens the same chat-or-agent picker.
 
-Right-click an analyzed session and choose **Implement Analysis** to use that session's own
-report. For verified reports, the handoff includes only supported AI control file recommendations.
+Hover over an analyzed session and select the rocket button, or right-click it and choose
+**Implement Analysis**, to use that session's own report. To analyze it again, right-click and choose
+**Reanalyze This Session**. For verified reports, the handoff includes only supported AI control file recommendations.
 
 ### Import Copilot guidance as Cursor, Codex, or Claude Code skills
 
