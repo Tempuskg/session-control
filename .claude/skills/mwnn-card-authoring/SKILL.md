@@ -132,9 +132,10 @@ What the slice of work is.
   it contains any of the characters listed under scalar quoting, e.g.
   `preferredModel: "openai/gpt-5: preview"`. Omit the key entirely rather than
   writing an empty value; a card without it uses the rule for the AI loop
-  stage being run (`mwnn-kanban.agentCliStageModels`), else the workspace
-  default for the active CLI (`mwnn-kanban.agentCliModels`), else whichever
-  model that CLI runs by default when none is set.
+  stage being run (`mwnn-kanban.agentCliStageModels`), else the per-user
+  default for the active CLI (the User setting `mwnn-kanban.agentCliModels`;
+  Workspace values are ignored), else whichever model that CLI runs by default
+  when none is set.
 - `thinkingLevel.<provider>` (optional) — free-form name of the *thinking
   level* (reasoning effort) this card should be run at **on that agent CLI**,
   one key per provider, where `<provider>` is one of `copilot`, `codex`,
@@ -153,9 +154,9 @@ What the slice of work is.
 
   Omit a key entirely rather than writing an empty value. Fallback order for a
   provider the card names no level for: the AI loop stage rule
-  (`mwnn-kanban.agentCliStageThinkingLevels`), else the workspace default for
-  that CLI (`mwnn-kanban.agentCliThinkingLevels`), else that CLI's own default
-  effort. Only a CLI that exposes reasoning effort on its command line can
+  (`mwnn-kanban.agentCliStageThinkingLevels`), else the per-user default
+  for that CLI (the User setting `mwnn-kanban.agentCliThinkingLevels`; Workspace
+  values are ignored), else that CLI's own default effort. Only a CLI that exposes reasoning effort on its command line can
   honor a level; on one that does not, the level is reported on the card as not
   applied and the run proceeds at that CLI's default effort — it never fails
   the run.
