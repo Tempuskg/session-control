@@ -70,6 +70,7 @@ const PRO_EXPORT_SESSION_TO_CONTROL_FILE_COMMAND = 'session-control-pro.exportSe
 const PRO_SYNC_AI_SKILLS_COMMAND = 'session-control-pro.syncAiSkills';
 const PRO_GIT_SYNC_PUSH_COMMAND = 'session-control-pro.gitSyncPush';
 const PRO_GIT_SYNC_PULL_COMMAND = 'session-control-pro.gitSyncPull';
+const IMPLEMENT_ANALYSIS_FROM_EXPLORER_COMMAND = 'session-control.implementAnalysisFromExplorer';
 
 const KNOWN_LOCAL_SAVED_AT = new Date(2026, 3, 12, 4, 0, 0, 0).toISOString();
 const KNOWN_LOCAL_SAVED_AT_TEXT = '2026-04-12 04:00';
@@ -455,32 +456,54 @@ suite('session explorer', () => {
 		const reanalyzeCommand = manifest.contributes.commands.find(
 			(contribution) => contribution.command === REANALYZE_SESSION_FROM_EXPLORER_COMMAND,
 		);
+		const implementCommand = manifest.contributes.commands.find(
+			(contribution) => contribution.command === IMPLEMENT_ANALYSIS_FROM_EXPLORER_COMMAND,
+		);
 		assert.equal(analyzeCommand?.title, 'Analyze This Session');
 		assert.equal(reanalyzeCommand?.title, 'Reanalyze This Session');
+		assert.equal(implementCommand?.title, 'Implement Analysis');
+		assert.equal(implementCommand?.icon, '$(rocket)');
+		assert.notEqual(implementCommand?.icon, analyzeCommand?.icon);
 
-		const inlineActions = manifest.contributes.menus['view/item/context'] ?? [];
-		const analyzeAction = inlineActions.find(
-			(contribution) => contribution.command === ANALYZE_SESSION_FROM_EXPLORER_COMMAND,
+		// The shared inline@4 slot shows Analyze on unanalyzed rows and Implement on analyzed rows.
+		const inlineActions = (manifest.contributes.menus['view/item/context'] ?? []).filter(
+			(contribution) => contribution.group === 'inline@4',
 		);
-		const reanalyzeAction = inlineActions.find(
-			(contribution) => contribution.command === REANALYZE_SESSION_FROM_EXPLORER_COMMAND,
+		assert.deepEqual(
+			inlineActions.map((contribution) => [contribution.command, contribution.when]),
+			[
+				[
+					ANALYZE_SESSION_FROM_EXPLORER_COMMAND,
+					'view == session-control.sessionExplorer && viewItem == session-control.session',
+				],
+				[
+					IMPLEMENT_ANALYSIS_FROM_EXPLORER_COMMAND,
+					'view == session-control.sessionExplorer && viewItem == session-control.session.analyzed',
+				],
+			],
 		);
-		assert.equal(
-			analyzeAction?.when,
-			'view == session-control.sessionExplorer && viewItem == session-control.session',
-		);
-		assert.equal(
-			reanalyzeAction?.when,
-			'view == session-control.sessionExplorer && viewItem == session-control.session.analyzed',
-		);
-		assert.equal(analyzeAction?.group, 'inline@4');
-		assert.equal(reanalyzeAction?.group, 'inline@4');
 
 		const commandPalette = manifest.contributes.menus.commandPalette ?? [];
-		assert.equal(
-			commandPalette.find((contribution) => contribution.command === REANALYZE_SESSION_FROM_EXPLORER_COMMAND)?.when,
-			'false',
+		for (const command of [
+			ANALYZE_SESSION_FROM_EXPLORER_COMMAND,
+			REANALYZE_SESSION_FROM_EXPLORER_COMMAND,
+			IMPLEMENT_ANALYSIS_FROM_EXPLORER_COMMAND,
+		]) {
+			assert.equal(commandPalette.find((contribution) => contribution.command === command)?.when, 'false', command);
+		}
+	});
+
+	test('Reanalyze This Session is a right-click only action on analyzed sessions', async () => {
+		const manifest = await readPackageManifest();
+		const actions = (manifest.contributes.menus['view/item/context'] ?? []).filter(
+			(candidate) => candidate.command === REANALYZE_SESSION_FROM_EXPLORER_COMMAND,
 		);
+		assert.equal(actions.length, 1);
+		assert.equal(
+			actions[0]?.when,
+			'view == session-control.sessionExplorer && viewItem == session-control.session.analyzed',
+		);
+		assert.equal(actions[0]?.group, '2_analysis@1');
 	});
 
 	test('Resume in Chat is an inline explorer action hidden from the palette', async () => {
@@ -562,21 +585,25 @@ suite('session explorer', () => {
 		);
 	});
 
-	test('Implement Analysis is a right-click only action on analyzed sessions', async () => {
+	test('Implement Analysis is an inline and right-click action scoped to analyzed sessions', async () => {
 		const manifest = await readPackageManifest();
-		const command = 'session-control.implementAnalysisFromExplorer';
+		const command = IMPLEMENT_ANALYSIS_FROM_EXPLORER_COMMAND;
 		const contribution = manifest.contributes.commands.find((candidate) => candidate.command === command);
 		assert.equal(contribution?.title, 'Implement Analysis');
 
 		const actions = (manifest.contributes.menus['view/item/context'] ?? []).filter(
 			(candidate) => candidate.command === command,
 		);
-		assert.equal(actions.length, 1);
-		assert.equal(
-			actions[0]?.when,
-			'view == session-control.sessionExplorer && viewItem == session-control.session.analyzed',
+		assert.deepEqual(
+			actions.map((action) => action.group),
+			['inline@4', '2_analysis@2'],
 		);
-		assert.equal(actions[0]?.group?.startsWith('inline'), false);
+		for (const action of actions) {
+			assert.equal(
+				action.when,
+				'view == session-control.sessionExplorer && viewItem == session-control.session.analyzed',
+			);
+		}
 
 		const hidden = (manifest.contributes.menus.commandPalette ?? []).find((candidate) => candidate.command === command);
 		assert.equal(hidden?.when, 'false');
@@ -786,7 +813,7 @@ suite('session explorer', () => {
 		assert.equal(openCommand?.title, 'Open Saved Session');
 		assert.equal(openCommand?.icon, '$(open-preview)');
 		assert.equal(commandById.get(ANALYZE_SESSION_FROM_EXPLORER_COMMAND)?.icon, '$(search-sparkle)');
-		assert.equal(commandById.get(REANALYZE_SESSION_FROM_EXPLORER_COMMAND)?.icon, '$(search-sparkle)');
+		assert.equal(commandById.get(IMPLEMENT_ANALYSIS_FROM_EXPLORER_COMMAND)?.icon, '$(rocket)');
 		assert.equal(commandById.get('session-control-pro.harvestSessionFromExplorer')?.icon, '$(book)');
 		assert.equal(commandById.get('session-control.deleteSessionFromExplorer')?.icon, '$(trash)');
 
@@ -794,7 +821,8 @@ suite('session explorer', () => {
 		assert.equal(actionById.get('session-control.resumeSessionFromExplorer')?.group, 'inline@2');
 		assert.equal(actionById.get('session-control.continueSessionFromExplorer')?.group, 'inline@3');
 		assert.equal(actionById.get(ANALYZE_SESSION_FROM_EXPLORER_COMMAND)?.group, 'inline@4');
-		assert.equal(actionById.get(REANALYZE_SESSION_FROM_EXPLORER_COMMAND)?.group, 'inline@4');
+		assert.equal(actionById.get(IMPLEMENT_ANALYSIS_FROM_EXPLORER_COMMAND)?.group, 'inline@4');
+		assert.equal(actionById.has(REANALYZE_SESSION_FROM_EXPLORER_COMMAND), false);
 		assert.equal(actionById.get('session-control-pro.harvestSessionFromExplorer')?.group, 'inline@5');
 		assert.equal(actionById.get('session-control.deleteSessionFromExplorer')?.group, 'inline@6');
 
@@ -824,7 +852,7 @@ suite('session explorer', () => {
 		const expected: Array<[string, string]> = [
 			['session-control.openSessionFromExplorer', '1_open@1'],
 			[ANALYZE_SESSION_FROM_EXPLORER_COMMAND, '2_analysis@1'],
-			[REANALYZE_SESSION_FROM_EXPLORER_COMMAND, '2_analysis@1'],
+			[IMPLEMENT_ANALYSIS_FROM_EXPLORER_COMMAND, '2_analysis@2'],
 			['session-control-pro.harvestSessionFromExplorer', 'pro@2'],
 			['session-control.deleteSessionFromExplorer', '9_delete@1'],
 		];

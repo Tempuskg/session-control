@@ -170,7 +170,8 @@
       {
         "command": "session-control.implementAnalysisFromExplorer",
         "title": "Implement Analysis",
-        "category": "Session Control"
+        "category": "Session Control",
+        "icon": "$(rocket)"
       },
       {
         "command": "session-control.showAutoSaveMenu",
@@ -1133,14 +1134,9 @@
           "group": "inline@4"
         },
         {
-          "command": "session-control.reanalyzeSessionFromExplorer",
-          "when": "view == session-control.sessionExplorer && viewItem == session-control.session.analyzed",
-          "group": "inline@4"
-        },
-        {
           "command": "session-control.implementAnalysisFromExplorer",
           "when": "view == session-control.sessionExplorer && viewItem == session-control.session.analyzed",
-          "group": "2_analysis@1"
+          "group": "inline@4"
         },
         {
           "command": "session-control-pro.harvestSessionFromExplorer",
@@ -1171,6 +1167,11 @@
           "command": "session-control.reanalyzeSessionFromExplorer",
           "when": "view == session-control.sessionExplorer && viewItem == session-control.session.analyzed",
           "group": "2_analysis@1"
+        },
+        {
+          "command": "session-control.implementAnalysisFromExplorer",
+          "when": "view == session-control.sessionExplorer && viewItem == session-control.session.analyzed",
+          "group": "2_analysis@2"
         },
         {
           "command": "session-control-pro.harvestSessionFromExplorer",
