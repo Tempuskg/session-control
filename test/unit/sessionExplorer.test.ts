@@ -16,6 +16,7 @@ import {
 	readAnalysisIndexForExplorer,
 	readHarvestIndexForExplorer,
 	registerSessionExplorerAnalysisCommands,
+	registerSessionExplorerStatusIndexRefresh,
 	registerSessionExplorerVisibilityRefresh,
 	runSortSessionExplorerCommand,
 	sortSessionExplorerSessions,
@@ -396,6 +397,83 @@ suite('session explorer', () => {
 		assert.equal(changed, false);
 		assert.equal(isSessionExplorerSortOrder('saved-asc'), true);
 		assert.equal(isSessionExplorerSortOrder('invalid'), false);
+	});
+
+	test('refreshes when an external agent writes the analysis or harvest index', async () => {
+		// Exercises the real VS Code file watcher, which needs an existing directory.
+		const storageDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'session-explorer-index-watch-'));
+		let resolveRefresh: () => void = () => undefined;
+		const waitForRefresh = (): Promise<void> => new Promise((resolve, reject) => {
+			const timeout = setTimeout(() => reject(new Error('The session explorer was not refreshed.')), 8000);
+			resolveRefresh = () => {
+				clearTimeout(timeout);
+				resolve();
+			};
+		});
+		const registration = registerSessionExplorerStatusIndexRefresh(() => resolveRefresh(), {
+			getWorkspaceFolders: () => [{ uri: vscode.Uri.file(storageDirectory), name: 'watched', index: 0 }],
+			getStoragePath: () => storageDirectory,
+		});
+		try {
+			// The watcher starts asynchronously, so let it settle before writing.
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			for (const directory of ['analysis', 'harvest']) {
+				const refreshed = waitForRefresh();
+				await fs.mkdir(path.join(storageDirectory, directory));
+				await fs.writeFile(path.join(storageDirectory, directory, 'index.json'), '{}', 'utf8');
+				await refreshed;
+			}
+		} finally {
+			registration.dispose();
+			await fs.rm(storageDirectory, { recursive: true, force: true });
+		}
+	}).timeout(20000);
+
+	test('status index watching groups bursts, follows storage changes, and stops on dispose', async () => {
+		const active = new Map<string, () => void>();
+		let storageDirectory = 'first';
+		let storageChanged: () => void = () => undefined;
+		let refreshCount = 0;
+		const folder = { uri: vscode.Uri.file('/workspace'), name: 'workspace', index: 0 };
+		const invalidFolder = { uri: vscode.Uri.file('/invalid'), name: 'invalid', index: 1 };
+		const registration = registerSessionExplorerStatusIndexRefresh(() => { refreshCount += 1; }, {
+			getWorkspaceFolders: () => [invalidFolder, folder],
+			getStoragePath: (workspaceFolder) => {
+				if (workspaceFolder === invalidFolder) {
+					throw new Error('invalid storagePath');
+				}
+				return storageDirectory;
+			},
+			watchFile: (directory, glob, onChange) => {
+				const key = `${directory}/${glob}`;
+				active.set(key, onChange);
+				return new vscode.Disposable(() => active.delete(key));
+			},
+			onDidChangeWorkspaceFolders: () => new vscode.Disposable(() => undefined),
+			onDidChangeStoragePath: (listener) => {
+				storageChanged = listener;
+				return new vscode.Disposable(() => undefined);
+			},
+			refreshDelayMs: 10,
+		});
+		const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60));
+
+		assert.deepEqual([...active.keys()], ['first/analysis/index.json', 'first/harvest/index.json']);
+		active.get('first/analysis/index.json')?.();
+		active.get('first/analysis/index.json')?.();
+		active.get('first/harvest/index.json')?.();
+		await settle();
+		assert.equal(refreshCount, 1);
+
+		storageDirectory = 'second';
+		storageChanged();
+		assert.deepEqual([...active.keys()], ['second/analysis/index.json', 'second/harvest/index.json']);
+
+		active.get('second/analysis/index.json')?.();
+		registration.dispose();
+		await settle();
+		assert.equal(refreshCount, 1);
+		assert.equal(active.size, 0);
 	});
 
 	test('registerSessionExplorerVisibilityRefresh refreshes when the view becomes visible', () => {

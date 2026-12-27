@@ -408,6 +408,99 @@ export function registerSessionExplorerVisibilityRefresh(
 	});
 }
 
+const STATUS_INDEX_GLOBS = ['analysis/index.json', 'harvest/index.json'] as const;
+const STATUS_INDEX_REFRESH_DELAY_MS = 300;
+
+export interface SessionExplorerStatusIndexWatchDeps {
+	getWorkspaceFolders: () => readonly vscode.WorkspaceFolder[] | undefined;
+	getStoragePath: (workspaceFolder: vscode.WorkspaceFolder) => string;
+	watchFile: (storageDirectory: string, glob: string, onChange: () => void) => vscode.Disposable;
+	onDidChangeWorkspaceFolders: (listener: () => void) => vscode.Disposable;
+	onDidChangeStoragePath: (listener: () => void) => vscode.Disposable;
+	refreshDelayMs: number;
+}
+
+function createDefaultStatusIndexWatchDeps(): SessionExplorerStatusIndexWatchDeps {
+	return {
+		getWorkspaceFolders: () => vscode.workspace.workspaceFolders,
+		getStoragePath,
+		watchFile: (storageDirectory, glob, onChange) => {
+			const watcher = vscode.workspace.createFileSystemWatcher(
+				new vscode.RelativePattern(vscode.Uri.file(storageDirectory), glob),
+			);
+			return vscode.Disposable.from(
+				watcher,
+				watcher.onDidCreate(onChange),
+				watcher.onDidChange(onChange),
+				watcher.onDidDelete(onChange),
+			);
+		},
+		onDidChangeWorkspaceFolders: (listener) => vscode.workspace.onDidChangeWorkspaceFolders(() => listener()),
+		onDidChangeStoragePath: (listener) =>
+			vscode.workspace.onDidChangeConfiguration((event) => {
+				if (event.affectsConfiguration('session-control.storagePath')) {
+					listener();
+				}
+			}),
+		refreshDelayMs: STATUS_INDEX_REFRESH_DELAY_MS,
+	};
+}
+
+// Analysis and harvest handed off to an external agent finish outside this
+// extension: the agent writes the index file itself, so no command callback
+// refreshes the tree. Watch the index files so status badges and inline
+// actions update as soon as the agent records its result.
+export function registerSessionExplorerStatusIndexRefresh(
+	refresh: () => void,
+	depsOverrides: Partial<SessionExplorerStatusIndexWatchDeps> = {},
+): vscode.Disposable {
+	const deps = { ...createDefaultStatusIndexWatchDeps(), ...depsOverrides };
+	let watchers: vscode.Disposable[] = [];
+	let pendingRefresh: ReturnType<typeof setTimeout> | undefined;
+
+	const scheduleRefresh = (): void => {
+		clearTimeout(pendingRefresh);
+		pendingRefresh = setTimeout(refresh, deps.refreshDelayMs);
+	};
+	const disposeWatchers = (): void => {
+		for (const watcher of watchers) {
+			watcher.dispose();
+		}
+		watchers = [];
+	};
+	const watchStorageDirectories = (): void => {
+		disposeWatchers();
+		for (const workspaceFolder of deps.getWorkspaceFolders() ?? []) {
+			let storageDirectory: string;
+			try {
+				storageDirectory = deps.getStoragePath(workspaceFolder);
+			} catch {
+				// An invalid storagePath is reported by the tree itself.
+				continue;
+			}
+			for (const glob of STATUS_INDEX_GLOBS) {
+				watchers.push(deps.watchFile(storageDirectory, glob, scheduleRefresh));
+			}
+		}
+	};
+
+	watchStorageDirectories();
+	const subscriptions = [
+		deps.onDidChangeWorkspaceFolders(watchStorageDirectories),
+		deps.onDidChangeStoragePath(watchStorageDirectories),
+	];
+
+	return {
+		dispose: () => {
+			clearTimeout(pendingRefresh);
+			disposeWatchers();
+			for (const subscription of subscriptions) {
+				subscription.dispose();
+			}
+		},
+	};
+}
+
 export class SessionExplorerProvider implements vscode.TreeDataProvider<SessionExplorerNode> {
 	private readonly onDidChangeTreeDataEmitter = new vscode.EventEmitter<SessionExplorerNode | undefined>();
 	readonly onDidChangeTreeData = this.onDidChangeTreeDataEmitter.event;

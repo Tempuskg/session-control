@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Implement Analysis** now has its own inline button (rocket icon) on analyzed sessions in Saved Sessions, and it is still in the right-click menu. It replaces the inline **Reanalyze This Session** button, which is now in the right-click menu only.
 
+### Fixed
+
+- Saved Sessions now updates the **analyzed** and **harvested** badges, and the Implement Analysis button, as soon as an agent such as Claude Code or Codex finishes an analysis or harvest. Before, they stayed out of date until something else refreshed the list.
+
 ## [1.18.0] - 2026-12-05
 
 ### Added

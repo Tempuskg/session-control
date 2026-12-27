@@ -91,6 +91,7 @@ import {
 	findAnalyzedEntry,
 	isSessionExplorerSortOrder,
 	registerSessionExplorerAnalysisCommands,
+	registerSessionExplorerStatusIndexRefresh,
 	registerSessionExplorerVisibilityRefresh,
 	runSortSessionExplorerCommand,
 } from './sessionExplorer';
@@ -3217,6 +3218,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	context.subscriptions.push(sessionExplorerView);
 	context.subscriptions.push(
 		registerSessionExplorerVisibilityRefresh(sessionExplorerView, () => sessionExplorerProvider.refresh()),
+		registerSessionExplorerStatusIndexRefresh(() => sessionExplorerProvider.refresh()),
 	);
 	const autoSaveStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
 	autoSaveStatusBar.command = AUTO_SAVE_MENU_COMMAND;
