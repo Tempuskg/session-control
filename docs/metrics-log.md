@@ -39,3 +39,4 @@ telemetry and never will just to fill this table.
 | 2026-11-22 | 11,715 (+706) | 128 (+12) | 1,089 (+64) | 1 (+0) | 0 (+0) | 0 (+0) | Weekly pull; first row after landing-page Pro section update (output demo + Pro demo GIF, live 2026-11-14, session-control-pro a955206); Pro count 0 from Polar.sh (user-reported) |
 | 2026-12-11 | 12,442 (+727) | 143 (+15) | 1,249 (+160) | 1 (+0) | 0 (+0) | 0 (+0) | Weekly pull; restarts consecutive weekly streak after gap since 2026-11-22; Pro count 0 from Polar.sh (user-reported) |
 | 2026-12-20 | 12,561 (+119) | 153 (+10) | 1,389 (+140) | 1 (+0) | 0 (+0) | 0 (+0) | Weekly pull; 2nd row of streak restarted 2026-12-11 (due 2026-12-18, pulled 2026-12-20); Pro count 0 from Polar.sh (user-reported) |
+| 2026-12-27 | 12,691 (+130) | 160 (+7) | 1,394 (+5) | 1 (+0) | 0 (+0) | 0 (+0) | Pre-launch, 1.18.0 live; Pro count 0 from Polar.sh (user-reported) |
