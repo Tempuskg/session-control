@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.1] - 2026-12-28
+
+### Fixed
+
+- **Search Saved Sessions (All Workspaces)** opens the part containing the selected match when a session spans multiple files. This release bundles Pro 0.11.1.
+
 ## [1.19.0] - 2026-12-27
 
 ### Added
