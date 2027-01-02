@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.0] - 2027-01-02
+
+### Added
+
+- **Diagnose Auto-Save** now says when Copilot has moved a workspace to its new harness. If the older VS Code Copilot Chat folder is empty or stale but newer sessions exist in the Copilot home folder, the report names the folder being read and explains that this is not an auto-save failure.
+
+### Fixed
+
+- Copilot sessions that run in a `<repo>.worktrees/<name>` folder are now listed and auto-saved with their main repository.
+- Copilot chats started without a folder are no longer treated as sessions of a workspace that contains the Copilot home folder, such as your user home folder.
+- Copilot CLI sessions whose event log records no folder now use the folder in the session's `workspace.yaml`, so auto-save no longer misses them. Sessions with no folder in either place are skipped with a log message.
+
 ## [1.19.1] - 2026-12-28
 
 ### Fixed

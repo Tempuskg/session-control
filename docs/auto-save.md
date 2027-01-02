@@ -58,11 +58,13 @@ internal source IDs.
   `~/.copilot/session-state/<session-id>/events.jsonl`. Resolution order is
   `session-control.copilot.homePath`, then `COPILOT_HOME`, then `~/.copilot`. The setting and
   environment variable name the Copilot home directory, not its `session-state` child.
-- **Project match:** The event log must contain an absolute working directory that overlaps
-  the workspace path (the same path, an ancestor, or a descendant). Missing, relative, or
-  mismatched working directories are skipped; there is no fallback to the newest global CLI
-  session.
-- **Limits:** The adapter reads event logs only. It neither reads nor changes
+- **Project match:** The session must have an absolute working directory that overlaps the
+  workspace path (the same path, an ancestor, or a descendant). It comes from the event log,
+  or from `workspace.yaml` in the same session folder when the event log has none. A session
+  in `<repo>.worktrees/<name>` also matches `<repo>`. Chats started without a folder, which
+  run under `<Copilot home>/chats/`, and sessions with a missing, relative, or mismatched
+  working directory are skipped; there is no fallback to the newest global CLI session.
+- **Limits:** The adapter reads only event logs and `workspace.yaml`. It neither reads nor changes
   `session-store.db`, provider hooks, Copilot settings, or retention state. Cloud, background,
   or synced chats without a complete local event log are not captured.
 
@@ -152,6 +154,11 @@ output channel. Check the independent source entries, including `copilot-vscode`
 - workspace-match strategy and watcher state;
 - VS Code workspace, host, and profile validation;
 - last event, scan, candidate count, successful save, skip, retry, or error state.
+
+A `Copilot harness:` line appears when the VS Code Copilot Chat folder is empty or stale but
+newer sessions for the workspace exist under `<Copilot home>/session-state`. Copilot has moved
+to its new harness, and Session Control reads those sessions through `copilot-cli`; this is
+not an auto-save failure.
 
 The copyable report omits prompt and response text, session titles, detailed skip/error text,
 and saved filenames. Use **View > Output > Session Control** for the detailed runtime reason
