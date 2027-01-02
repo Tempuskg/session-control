@@ -10,6 +10,7 @@ import {
 	buildAutoSaveDiagnosticReport,
 	buildAutoSaveStatusTooltip,
 	createAutoSaveDiagnosticState,
+	describeQuietLocalHarness,
 	type AutoSaveDiagnosticState,
 	type AutoSaveSourceDiagnostic,
 	type AutoSaveSourceId,
@@ -2495,6 +2496,35 @@ function getConfiguredAutoSaveSourceDiagnostics(
 	return diagnosticState.getAll();
 }
 
+async function getCopilotHarnessNote(
+	workspaceFolder: vscode.WorkspaceFolder,
+	deps: AutoSaveOnChatResponseDeps,
+	sources: readonly AutoSaveSourceDiagnostic[],
+): Promise<string | undefined> {
+	if (!deps.getAutoSaveProviders(workspaceFolder).includes('copilot')) {
+		return undefined;
+	}
+
+	const chatSessionsPath = sources.find((source) => source.sourceId === 'copilot-vscode')?.resolvedPath;
+	if (!chatSessionsPath) {
+		return undefined;
+	}
+
+	const readDates = async (read: () => Promise<SourceChatSession[]>): Promise<string[]> => {
+		try {
+			return (await read()).map((session) => session.lastMessageDate);
+		} catch {
+			return [];
+		}
+	};
+	return describeQuietLocalHarness({
+		chatSessionsPath,
+		localSessionDates: await readDates(() => deps.readCopilotSessions()),
+		agentHostSessionStatePath: deriveCopilotCliSessionStatePath(deps.getCopilotHomePath(workspaceFolder)),
+		agentHostSessionDates: await readDates(() => deps.readCopilotCliSessions(workspaceFolder)),
+	});
+}
+
 function mergeAutoSaveSourceDiagnostics(
 	configuredSources: readonly AutoSaveSourceDiagnostic[],
 	liveSources: readonly AutoSaveSourceDiagnostic[],
@@ -3411,6 +3441,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 			const diagnosticState = autoSaveDiagnosticsByWorkspace.get(workspaceFolder.uri.toString());
 			const configuredSources = getConfiguredAutoSaveSourceDiagnostics(workspaceFolder, autoSaveDeps);
+			const sources = mergeAutoSaveSourceDiagnostics(configuredSources, diagnosticState?.getAll() ?? []);
+			const copilotHarnessNote = await getCopilotHarnessNote(workspaceFolder, autoSaveDeps, sources);
 			const report = buildAutoSaveDiagnosticReport({
 				generatedAt: new Date().toISOString(),
 				workspaceName: workspaceFolder.name,
@@ -3419,7 +3451,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 				enabled: isWorkspaceAutoSaveOnChatResponseEnabled(workspaceFolder),
 				selectedProviders: getAutoSaveProviders(workspaceFolder),
 				...(vscode.env.remoteName === undefined ? {} : { remoteName: vscode.env.remoteName }),
-				sources: mergeAutoSaveSourceDiagnostics(configuredSources, diagnosticState?.getAll() ?? []),
+				sources,
+				...(copilotHarnessNote === undefined ? {} : { copilotHarnessNote }),
 			});
 			await vscode.env.clipboard.writeText(report);
 			output.appendLine(`[auto-save diagnostics]\n${report}`);

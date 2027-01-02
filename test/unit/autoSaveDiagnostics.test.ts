@@ -3,6 +3,7 @@ import {
 	buildAutoSaveDiagnosticReport,
 	buildAutoSaveStatusTooltip,
 	createAutoSaveDiagnosticState,
+	describeQuietLocalHarness,
 } from '../../src/autoSaveDiagnostics';
 
 suite('auto-save diagnostic state', () => {
@@ -251,5 +252,64 @@ suite('auto-save diagnostic state', () => {
 			/Last successful provider\/time: Codex at 2026-07-30T20:02:00.000Z/,
 		);
 		assert.equal(changeCount, 6);
+	});
+});
+
+suite('quiet Local harness note', () => {
+	const baseInput = {
+		chatSessionsPath: 'C:/storage/chatSessions',
+		agentHostSessionStatePath: 'C:/Users/me/.copilot/session-state',
+	};
+
+	test('explains an empty chatSessions folder when Agent Host sessions exist', () => {
+		const note = describeQuietLocalHarness({
+			...baseInput,
+			localSessionDates: [],
+			agentHostSessionDates: ['2026-12-30T10:00:00.000Z', '2026-12-31T09:00:00.000Z'],
+		});
+
+		assert.strictEqual(
+			note,
+			'Copilot is using the new harness; reading from C:/Users/me/.copilot/session-state (2 sessions for this workspace, newest at 2026-12-31T09:00:00.000Z). The Local harness folder C:/storage/chatSessions has no sessions. This is expected and is not an auto-save failure.',
+		);
+	});
+
+	test('explains a stale chatSessions folder when Agent Host sessions are newer', () => {
+		const note = describeQuietLocalHarness({
+			...baseInput,
+			localSessionDates: ['2026-10-01T08:00:00.000Z'],
+			agentHostSessionDates: ['2026-12-31T09:00:00.000Z'],
+		});
+
+		assert.ok(note?.startsWith('Copilot is using the new harness; reading from C:/Users/me/.copilot/session-state (1 session for this workspace'));
+		assert.ok(note?.includes('has had no new sessions since 2026-10-01T08:00:00.000Z'));
+	});
+
+	test('stays quiet when the Local harness is current or no Agent Host sessions exist', () => {
+		assert.strictEqual(describeQuietLocalHarness({
+			...baseInput,
+			localSessionDates: ['2026-12-31T10:00:00.000Z'],
+			agentHostSessionDates: ['2026-12-31T09:00:00.000Z'],
+		}), undefined);
+		assert.strictEqual(describeQuietLocalHarness({
+			...baseInput,
+			localSessionDates: [],
+			agentHostSessionDates: [],
+		}), undefined);
+	});
+
+	test('adds the note to the diagnostic report', () => {
+		const report = buildAutoSaveDiagnosticReport({
+			generatedAt: '2026-12-31T10:00:00.000Z',
+			workspaceName: 'repo',
+			workspacePath: 'C:/repo',
+			storagePath: '.chat-sessions',
+			enabled: true,
+			selectedProviders: ['copilot'],
+			sources: [],
+			copilotHarnessNote: 'Copilot is using the new harness; reading from C:/x.',
+		});
+
+		assert.match(report, /^Copilot harness: Copilot is using the new harness; reading from C:\/x\.$/m);
 	});
 });

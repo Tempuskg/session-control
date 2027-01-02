@@ -127,6 +127,14 @@ export interface AutoSaveDiagnosticReportInput {
 	selectedProviders: readonly AutoSaveDiagnosticProvider[];
 	remoteName?: string;
 	sources: readonly AutoSaveSourceDiagnostic[];
+	copilotHarnessNote?: string;
+}
+
+export interface CopilotHarnessActivityInput {
+	chatSessionsPath: string;
+	localSessionDates: readonly string[];
+	agentHostSessionStatePath: string;
+	agentHostSessionDates: readonly string[];
 }
 
 export interface AutoSaveLastSuccessSummary {
@@ -498,6 +506,39 @@ function formatLastError(source: AutoSaveSourceDiagnostic): string {
 		: 'none recorded';
 }
 
+function newestDate(dates: readonly string[]): string | undefined {
+	let newest: { at: string; time: number } | undefined;
+	for (const at of dates) {
+		const time = Date.parse(at);
+		if (!Number.isNaN(time) && (!newest || time > newest.time)) {
+			newest = { at, time };
+		}
+	}
+	return newest?.at;
+}
+
+// The Local harness stops writing `chatSessions` once Copilot moves a workspace to the Agent Host
+// harness. Say so in plain words, so an empty or stale folder does not read as a failure.
+export function describeQuietLocalHarness(
+	input: CopilotHarnessActivityInput,
+): string | undefined {
+	const agentHostNewest = newestDate(input.agentHostSessionDates);
+	if (!agentHostNewest) {
+		return undefined;
+	}
+
+	const localNewest = newestDate(input.localSessionDates);
+	if (localNewest && Date.parse(localNewest) >= Date.parse(agentHostNewest)) {
+		return undefined;
+	}
+
+	const localState = localNewest
+		? `has had no new sessions since ${localNewest}`
+		: 'has no sessions';
+	const count = input.agentHostSessionDates.length;
+	return `Copilot is using the new harness; reading from ${input.agentHostSessionStatePath} (${count} session${count === 1 ? '' : 's'} for this workspace, newest at ${agentHostNewest}). The Local harness folder ${input.chatSessionsPath} ${localState}. This is expected and is not an auto-save failure.`;
+}
+
 export function buildAutoSaveDiagnosticReport(
 	input: AutoSaveDiagnosticReportInput,
 ): string {
@@ -516,6 +557,7 @@ export function buildAutoSaveDiagnosticReport(
 		`Profile detection: ${getProfileSummary(input.sources)}`,
 		'Profile limit: Only the active profile storage URI is validated; other VS Code profiles are not scanned.',
 		'Content policy: metadata only; prompt text, response text, session titles, skip reasons, error details, and saved filenames are omitted.',
+		...(input.copilotHarnessNote ? [`Copilot harness: ${input.copilotHarnessNote}`] : []),
 		'',
 		'Sources:',
 	];
