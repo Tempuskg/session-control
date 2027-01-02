@@ -135,6 +135,51 @@ function pathsOverlap(leftPath: string, rightPath: string): boolean {
 	return isSameOrDescendantPath(left, right) || isSameOrDescendantPath(right, left);
 }
 
+const worktreesFolderSuffix = '.worktrees';
+
+// Agent Host worktrees live in a sibling `<repo>.worktrees/<name>` folder. Map a path inside
+// one to the same place in `<repo>` so the session is listed with its main repository.
+function mapWorktreePathToRepository(value: string): string | undefined {
+	const normalized = normalizeAbsolutePath(value);
+	if (!normalized) {
+		return undefined;
+	}
+
+	const pathImplementation = normalized.style === 'win32' ? path.win32 : path.posix;
+	const { root } = pathImplementation.parse(normalized.value);
+	const segments = normalized.value.slice(root.length).split(pathImplementation.sep).filter(Boolean);
+	for (let index = segments.length - 2; index >= 0; index--) {
+		const segment = segments[index] ?? '';
+		if (segment.length > worktreesFolderSuffix.length && segment.endsWith(worktreesFolderSuffix)) {
+			const repositoryName = segment.slice(0, -worktreesFolderSuffix.length);
+			return pathImplementation.join(
+				root,
+				...segments.slice(0, index),
+				repositoryName,
+				...segments.slice(index + 2),
+			);
+		}
+	}
+
+	return undefined;
+}
+
+function sessionMatchesWorkspace(sessionCwd: string, workspacePath: string): boolean {
+	if (pathsOverlap(sessionCwd, workspacePath)) {
+		return true;
+	}
+
+	const repositoryPath = mapWorktreePathToRepository(sessionCwd);
+	return repositoryPath !== undefined && pathsOverlap(repositoryPath, workspacePath);
+}
+
+// A chat with no folder runs in a scratch folder under `<Copilot home>/chats/`. It belongs to no
+// workspace, even one such as the user's home folder that contains the Copilot home.
+function isScratchChatPath(sessionCwd: string, chatsPath: NormalizedAbsolutePath | undefined): boolean {
+	const normalized = normalizeAbsolutePath(sessionCwd);
+	return chatsPath !== undefined && normalized !== undefined && isSameOrDescendantPath(normalized, chatsPath);
+}
+
 function extractReferences(value: unknown): string[] {
 	if (!Array.isArray(value)) {
 		return [];
@@ -182,6 +227,38 @@ function parseEventLog(content: string, sourceFile: string): Record<string, unkn
 	}
 
 	return records;
+}
+
+// Copilot writes workspace.yaml as a flat map with `cwd` on one line, so a full YAML parser is not
+// needed. Indented lines belong to multi-line values such as `name` and must not match.
+function parseWorkspaceYamlCwd(content: string): string | undefined {
+	const rawValue = /^cwd:[ \t]+(.+)$/m.exec(content)?.[1]?.trim();
+	if (!rawValue) {
+		return undefined;
+	}
+
+	let value: string;
+	if (rawValue.startsWith('"')) {
+		const quoted = /^"(?:[^"\\]|\\.)*"/.exec(rawValue)?.[0];
+		if (!quoted) {
+			return undefined;
+		}
+		try {
+			value = String(JSON.parse(quoted));
+		} catch {
+			return undefined;
+		}
+	} else if (rawValue.startsWith('\'')) {
+		const quoted = /^'((?:[^']|'')*)'/.exec(rawValue)?.[1];
+		if (quoted === undefined) {
+			return undefined;
+		}
+		value = quoted.replace(/''/g, '\'');
+	} else {
+		value = rawValue.replace(/\s+#.*$/, '');
+	}
+
+	return normalizeAbsolutePath(value) ? value.trim() : undefined;
 }
 
 function createRevisionInput(content: string): string {
@@ -417,6 +494,10 @@ export function deriveCopilotCliSessionStatePath(copilotHomePath: string): strin
 	return path.join(copilotHomePath, 'session-state');
 }
 
+export function deriveCopilotCliChatsPath(copilotHomePath: string): string {
+	return path.join(copilotHomePath, 'chats');
+}
+
 export function createCopilotCliSessionReader(
 	overrides: Partial<CopilotCliSessionReaderDeps> = {},
 ): {
@@ -427,6 +508,18 @@ export function createCopilotCliSessionReader(
 		...overrides,
 	};
 
+	const readWorkspaceYamlCwd = async (sessionDirectory: string): Promise<string | undefined> => {
+		const workspaceYamlPath = path.join(sessionDirectory, 'workspace.yaml');
+		try {
+			return parseWorkspaceYamlCwd(await deps.readFile(workspaceYamlPath));
+		} catch (error) {
+			if (!isMissingPathError(error)) {
+				deps.logWarning(`Could not read Copilot CLI workspace file: ${workspaceYamlPath}`);
+			}
+			return undefined;
+		}
+	};
+
 	return {
 		async readCopilotCliSessions(options): Promise<CopilotCliSession[]> {
 			const copilotHomePath = resolveCopilotCliHomePath(
@@ -435,6 +528,7 @@ export function createCopilotCliSessionReader(
 				deps.getUserHome(),
 			);
 			const sessionStatePath = deriveCopilotCliSessionStatePath(copilotHomePath);
+			const chatsPath = normalizeAbsolutePath(deriveCopilotCliChatsPath(copilotHomePath));
 			let sessionIds: string[];
 			try {
 				sessionIds = await deps.listSessionDirectories(sessionStatePath);
@@ -447,7 +541,8 @@ export function createCopilotCliSessionReader(
 
 			const sessions: CopilotCliSession[] = [];
 			for (const sessionId of sessionIds) {
-				const eventsPath = path.join(sessionStatePath, sessionId, 'events.jsonl');
+				const sessionDirectory = path.join(sessionStatePath, sessionId);
+				const eventsPath = path.join(sessionDirectory, 'events.jsonl');
 				try {
 					const content = await deps.readFile(eventsPath);
 					if (!content.trim()) {
@@ -468,8 +563,19 @@ export function createCopilotCliSessionReader(
 						continue;
 					}
 
-					if (session.cwd && pathsOverlap(session.cwd, options.workspacePath)) {
-						sessions.push(session);
+					const cwd = session.cwd ?? await readWorkspaceYamlCwd(sessionDirectory);
+					if (!cwd) {
+						deps.logWarning(
+							`Skipped Copilot CLI session with no folder in its event log or workspace.yaml: ${eventsPath}`,
+						);
+						continue;
+					}
+
+					if (
+						!isScratchChatPath(cwd, chatsPath)
+						&& sessionMatchesWorkspace(cwd, options.workspacePath)
+					) {
+						sessions.push({ ...session, cwd });
 					}
 				} catch (error) {
 					if (isMissingPathError(error)) {
