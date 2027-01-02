@@ -1,7 +1,7 @@
 # Copilot Harness Readiness Plan
 
 Created: 2026-11-23
-Status: Proposed. Nothing implemented yet.
+Status (2026-12-30): In progress. Items 1, 2 and 6 are done, and item 4 is closed as not needed. Items 3, 5 and 7 are open, along with three reader bugs found in item 2. No source code has changed for this plan yet.
 
 ## Goal
 
@@ -44,9 +44,12 @@ Working theory: Copilot harness transcripts are partly written in the Copilot CL
 - Update `src/types.ts`, the reader, the explorer labels and the unit tests.
 - Done when: the tests cover both labels and a Development Host smoke test shows the right label. Depends on 1.
 
-### 4. Read sessions the CLI reader misses (only if 2 finds a real gap)
+### 4. Read sessions the CLI reader misses (closed: not needed)
+
+> Closed 2026-12-30, nothing built. Item 2 found no readable gap: the existing reader finds all 16 catalog sessions that have a transcript, and the other 14 of 30 have no recorded turns. See "Reader coverage" in `docs/copilot-harness-storage.md`.
+
 - Add a read-only reader for whatever store holds the missing text (`~/.copilot/chats` or `agentSessionData`), and normalize it to `SourceChatSession`.
-- If it needs SQLite, decide on the dependency first (see Decisions). Open databases read-only and handle locked or WAL-mode files safely.
+- If it needs SQLite, open databases read-only and handle locked or WAL-mode files safely.
 - Add it as an auto-save source next to the CLI source in `src/extension.ts`.
 - Done when: sessions created in the harness appear in `/list`, can be saved and resumed, and have fixture-based unit tests. Depends on 2.
 
@@ -59,12 +62,11 @@ Working theory: Copilot harness transcripts are partly written in the Copilot CL
 - Confirm that in-editor `/analyze` can still find a `vscode.lm` model that answers direct requests once only the harness is in use.
 - Done when: each surface is recorded as working or blocked, and anything blocked becomes its own follow-up item.
 
-### 7. Docs and release (after 3–6 pass)
+### 7. Docs and release (after 3, 5, 6 and the three reader bug fixes pass)
 - Add a README note on supported Copilot storage, a CHANGELOG entry and a wiki/knowledge update. Follow `.github/instructions/vscode-extension-release.instructions.md`.
 
 ## Decisions for the user
 
-- **SQLite access** (affects 4): use `node:sqlite` if the VS Code Electron runtime supports it, bundle `sql.js` (WASM), or avoid SQLite entirely if item 1 shows the text is stored in JSONL.
 - **Labeling** (affects 3): show Agent Host sessions as their own provider, or as Copilot with a sub-label.
 - **Reading undocumented storage**: Agent Host storage is internal and may change without notice. Agree that reader failures must degrade quietly (skip and log) and not block auto-save.
 
